@@ -27,17 +27,31 @@ public sealed class Product
 
     public int? ReEntryIntervalHours { get; set; }
 
-    public decimal? MaxApplicationRate { get; set; }
+    public decimal Rate { get; set; }
 
-    public string? MaxApplicationRateUnit { get; set; }
+    public string RateUnit { get; set; } = string.Empty;
 
     public decimal? MaxWindSpeedMetersPerSecond { get; set; }
 
     public string? LabelNotes { get; set; }
 
-    public string? Description { get; set; }
-
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public static class ProductRateUnits
+{
+    public const string LitersPerHectare = "L/ha";
+    public const string KilogramsPerHectare = "Kg/ha";
+
+    public static readonly string[] All =
+    [
+        LitersPerHectare,
+        KilogramsPerHectare
+    ];
+
+    public static bool IsValid(string? value) =>
+        value is not null &&
+        All.Contains(value, StringComparer.Ordinal);
 }

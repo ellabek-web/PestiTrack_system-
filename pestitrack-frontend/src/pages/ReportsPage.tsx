@@ -415,7 +415,7 @@ export function ReportsPage() {
                     (data as ApplicationReport).items.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell>
-                          {new Date(item.applicationDateUtc).toLocaleDateString()}
+                          {new Date(item.treatmentDateUtc).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
                           {item.fieldName} / {item.cropName}
@@ -444,13 +444,13 @@ export function ReportsPage() {
                         <TableCell>{item.applicationCount}</TableCell>
                         <TableCell>{item.totalQuantityUsed}</TableCell>
                         <TableCell>
-                          {item.firstApplicationDateUtc
-                            ? new Date(item.firstApplicationDateUtc).toLocaleDateString()
+                          {item.firstTreatmentDateUtc
+                            ? new Date(item.firstTreatmentDateUtc).toLocaleDateString()
                             : '—'}
                         </TableCell>
                         <TableCell>
-                          {item.lastApplicationDateUtc
-                            ? new Date(item.lastApplicationDateUtc).toLocaleDateString()
+                          {item.lastTreatmentDateUtc
+                            ? new Date(item.lastTreatmentDateUtc).toLocaleDateString()
                             : '—'}
                         </TableCell>
                       </TableRow>
@@ -465,8 +465,8 @@ export function ReportsPage() {
                         <TableCell>{item.completedApplicationCount}</TableCell>
                         <TableCell>{item.totalAreaTreatedHectares} ha</TableCell>
                         <TableCell>
-                          {item.lastApplicationDateUtc
-                            ? new Date(item.lastApplicationDateUtc).toLocaleDateString()
+                          {item.lastTreatmentDateUtc
+                            ? new Date(item.lastTreatmentDateUtc).toLocaleDateString()
                             : '—'}
                         </TableCell>
                       </TableRow>

@@ -121,7 +121,7 @@ public sealed class RecentApplicationDashboardItem
 {
     public Guid Id { get; set; }
 
-    public DateTimeOffset ApplicationDateUtc { get; set; }
+    public DateTimeOffset TreatmentDateUtc { get; set; }
 
     public string FieldName { get; set; } = string.Empty;
 

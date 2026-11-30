@@ -151,8 +151,9 @@ namespace PestiTrackBackend.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateTime>("ApplicationDateUtc")
-                        .HasColumnType("datetime2");
+                    b.Property<string>("ActiveIngredient")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<string>("ApplicationMethod")
                         .IsRequired()
@@ -163,11 +164,18 @@ namespace PestiTrackBackend.Data.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<string>("AuthorizerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<TimeOnly?>("EndTime")
+                        .HasColumnType("time");
 
                     b.Property<string>("Equipment")
                         .HasMaxLength(200)
@@ -176,15 +184,42 @@ namespace PestiTrackBackend.Data.Migrations
                     b.Property<Guid>("FarmId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("FieldCropId")
+                    b.Property<Guid?>("FieldCropId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("FieldId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("HarvestIntervalDays")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("HectareDosage")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly?>("PermittedHarvestDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("PlotAreaHectares")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<Guid?>("PlotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("RealHarvestDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SafetyInstruction")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<TimeOnly?>("StartTime")
+                        .HasColumnType("time");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -195,6 +230,13 @@ namespace PestiTrackBackend.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("TreatmentDateUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("Volume")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<string>("WeatherCondition")
                         .HasMaxLength(50)
@@ -214,15 +256,17 @@ namespace PestiTrackBackend.Data.Migrations
 
                     b.HasIndex("FieldId");
 
+                    b.HasIndex("PlotId");
+
                     b.HasIndex("WeatherRecordId");
 
                     b.HasIndex("WorkerId");
 
-                    b.HasIndex("FarmId", "ApplicationDateUtc");
-
                     b.HasIndex("FarmId", "FieldId");
 
-                    b.HasIndex("FarmId", "Status", "ApplicationDateUtc");
+                    b.HasIndex("FarmId", "TreatmentDateUtc");
+
+                    b.HasIndex("FarmId", "Status", "TreatmentDateUtc");
 
                     b.ToTable("PesticideApplications", (string)null);
                 });
@@ -1288,10 +1332,6 @@ namespace PestiTrackBackend.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
                     b.Property<string>("Formulation")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -1311,14 +1351,6 @@ namespace PestiTrackBackend.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.Property<decimal?>("MaxApplicationRate")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("decimal(18,4)");
-
-                    b.Property<string>("MaxApplicationRateUnit")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
                     b.Property<decimal?>("MaxWindSpeedMetersPerSecond")
                         .HasPrecision(6, 2)
                         .HasColumnType("decimal(6,2)");
@@ -1330,6 +1362,15 @@ namespace PestiTrackBackend.Data.Migrations
 
                     b.Property<int?>("PreHarvestIntervalDays")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("RateUnit")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<int?>("ReEntryIntervalHours")
                         .HasColumnType("int");
@@ -1533,14 +1574,18 @@ namespace PestiTrackBackend.Data.Migrations
                     b.HasOne("PestiTrackBackend.Models.Crops.FieldCrop", "FieldCrop")
                         .WithMany()
                         .HasForeignKey("FieldCropId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PestiTrackBackend.Models.Farms.Field", "Field")
                         .WithMany()
                         .HasForeignKey("FieldId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PestiTrackBackend.Models.Farms.Plot", "Plot")
+                        .WithMany()
+                        .HasForeignKey("PlotId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PestiTrackBackend.Models.Weather.WeatherRecord", "WeatherRecord")
                         .WithMany()
@@ -1560,6 +1605,8 @@ namespace PestiTrackBackend.Data.Migrations
                     b.Navigation("Field");
 
                     b.Navigation("FieldCrop");
+
+                    b.Navigation("Plot");
 
                     b.Navigation("WeatherRecord");
 

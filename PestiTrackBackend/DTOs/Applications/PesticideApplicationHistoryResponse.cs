@@ -23,15 +23,19 @@ public sealed class PesticideApplicationHistoryItemResponse
 
     public string FieldName { get; set; } = string.Empty;
 
-    public Guid FieldCropId { get; set; }
+    public Guid? FieldCropId { get; set; }
 
     public string CropName { get; set; } = string.Empty;
+
+    public Guid? PlotId { get; set; }
+
+    public string? PlotNumber { get; set; }
 
     public Guid WorkerId { get; set; }
 
     public string WorkerName { get; set; } = string.Empty;
 
-    public DateTimeOffset ApplicationDateUtc { get; set; }
+    public DateTimeOffset TreatmentDateUtc { get; set; }
 
     public string TargetPest { get; set; } = string.Empty;
 

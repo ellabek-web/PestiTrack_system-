@@ -42,6 +42,9 @@ import type { Product } from '../types/api'
 
 type ProductPayload = Omit<Product, 'id' | 'isActive' | 'createdAtUtc'>
 
+// The form keeps rate nullable while the user is typing; submit requires it.
+type ProductFormValues = Omit<ProductPayload, 'rate'> & { rate: number | null }
+
 interface ProductFormProps {
   open: boolean
   product: Product | null
@@ -51,7 +54,7 @@ interface ProductFormProps {
   onSave: (payload: ProductPayload) => void
 }
 
-const emptyProduct: ProductPayload = {
+const emptyProduct: ProductFormValues = {
   name: '',
   activeIngredient: null,
   manufacturer: null,
@@ -63,15 +66,14 @@ const emptyProduct: ProductPayload = {
   registrationExpiryDate: null,
   preHarvestIntervalDays: null,
   reEntryIntervalHours: null,
-  maxApplicationRate: null,
-  maxApplicationRateUnit: null,
+  rate: null,
+  rateUnit: 'L/ha',
   maxWindSpeedMetersPerSecond: null,
   labelNotes: null,
-  description: null,
 }
 
 function ProductForm({ open, product, saving, error, onClose, onSave }: ProductFormProps) {
-  const [values, setValues] = useState<ProductPayload>(emptyProduct)
+  const [values, setValues] = useState<ProductFormValues>(emptyProduct)
 
   useEffect(() => {
     if (!open) return
@@ -89,22 +91,21 @@ function ProductForm({ open, product, saving, error, onClose, onSave }: ProductF
             registrationExpiryDate: product.registrationExpiryDate,
             preHarvestIntervalDays: product.preHarvestIntervalDays,
             reEntryIntervalHours: product.reEntryIntervalHours,
-            maxApplicationRate: product.maxApplicationRate,
-            maxApplicationRateUnit: product.maxApplicationRateUnit,
+            rate: product.rate,
+            rateUnit: product.rateUnit,
             maxWindSpeedMetersPerSecond: product.maxWindSpeedMetersPerSecond,
             labelNotes: product.labelNotes,
-            description: product.description,
           }
         : emptyProduct,
     )
   }, [open, product])
 
-  const setValue = (key: keyof ProductPayload, value: string) => {
+  const setValue = (key: keyof ProductFormValues, value: string) => {
     setValues((current) => ({ ...current, [key]: value || null }))
   }
 
   const setNumberValue = (
-    key: 'preHarvestIntervalDays' | 'reEntryIntervalHours' | 'maxApplicationRate' | 'maxWindSpeedMetersPerSecond',
+    key: 'preHarvestIntervalDays' | 'reEntryIntervalHours' | 'rate' | 'maxWindSpeedMetersPerSecond',
     value: string,
     integer = false,
   ) => {
@@ -129,9 +130,9 @@ function ProductForm({ open, product, saving, error, onClose, onSave }: ProductF
       hazardClass: values.hazardClass?.trim() || null,
       signalWord: values.signalWord?.trim() || null,
       registrationExpiryDate: values.registrationExpiryDate || null,
-      maxApplicationRateUnit: values.maxApplicationRateUnit?.trim() || null,
+      rate: values.rate ?? 0,
+      rateUnit: values.rateUnit.trim(),
       labelNotes: values.labelNotes?.trim() || null,
-      description: values.description?.trim() || null,
     })
   }
 
@@ -245,19 +246,25 @@ function ProductForm({ open, product, saving, error, onClose, onSave }: ProductF
                 helperText="Restricted entry period after application"
               />
               <TextField
-                label="Max application rate"
+                label="Rate"
                 type="number"
-                value={values.maxApplicationRate ?? ''}
-                onChange={(event) => setNumberValue('maxApplicationRate', event.target.value)}
+                value={values.rate ?? ''}
+                onChange={(event) => setNumberValue('rate', event.target.value)}
                 slotProps={{ htmlInput: { min: 0.0001, step: 'any' } }}
+                required
               />
-              <TextField
-                label="Max rate unit"
-                value={values.maxApplicationRateUnit ?? ''}
-                onChange={(event) => setValue('maxApplicationRateUnit', event.target.value)}
-                placeholder="e.g. L/ha or kg/ha"
-                slotProps={{ htmlInput: { maxLength: 50 } }}
-              />
+              <FormControl fullWidth required>
+                <InputLabel id="rate-unit-label">Rate Unit</InputLabel>
+                <Select
+                  labelId="rate-unit-label"
+                  label="Rate Unit"
+                  value={values.rateUnit}
+                  onChange={(event) => setValue('rateUnit', event.target.value)}
+                >
+                  <MenuItem value="L/ha">L/ha</MenuItem>
+                  <MenuItem value="Kg/ha">Kg/ha</MenuItem>
+                </Select>
+              </FormControl>
               <TextField
                 label="Max wind speed (m/s)"
                 type="number"
@@ -273,14 +280,6 @@ function ProductForm({ open, product, saving, error, onClose, onSave }: ProductF
               value={values.labelNotes ?? ''}
               onChange={(event) => setValue('labelNotes', event.target.value)}
               slotProps={{ htmlInput: { maxLength: 2000 } }}
-              multiline
-              minRows={2}
-            />
-            <TextField
-              label="Description"
-              value={values.description ?? ''}
-              onChange={(event) => setValue('description', event.target.value)}
-              slotProps={{ htmlInput: { maxLength: 1000 } }}
               multiline
               minRows={2}
             />
@@ -459,19 +458,16 @@ export function ProductsPage() {
                         {product.preHarvestIntervalDays != null && (
                           <Chip size="small" variant="outlined" label={`PHI ${product.preHarvestIntervalDays}d`} />
                         )}
-                        {product.maxApplicationRate != null && (
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            label={`Max ${product.maxApplicationRate}${product.maxApplicationRateUnit ? ` ${product.maxApplicationRateUnit}` : ''}`}
-                          />
-                        )}
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          label={`Rate ${product.rate} ${product.rateUnit}`}
+                        />
                         {product.maxWindSpeedMetersPerSecond != null && (
                           <Chip size="small" variant="outlined" label={`Wind ≤ ${product.maxWindSpeedMetersPerSecond} m/s`} />
                         )}
                         {product.reEntryIntervalHours == null &&
                           product.preHarvestIntervalDays == null &&
-                          product.maxApplicationRate == null &&
                           product.maxWindSpeedMetersPerSecond == null && '—'}
                       </Stack>
                     </TableCell>

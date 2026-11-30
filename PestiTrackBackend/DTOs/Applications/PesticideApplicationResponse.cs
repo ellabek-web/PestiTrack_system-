@@ -10,17 +10,45 @@ public sealed class PesticideApplicationResponse
 
     public string FieldName { get; set; } = string.Empty;
 
-    public Guid FieldCropId { get; set; }
+    public Guid? FieldCropId { get; set; }
 
     public string CropName { get; set; } = string.Empty;
+
+    public Guid? PlotId { get; set; }
+
+    public string? PlotNumber { get; set; }
+
+    public string? PlotName { get; set; }
+
+    public decimal? PlotAreaHectares { get; set; }
 
     public Guid WorkerId { get; set; }
 
     public string WorkerName { get; set; } = string.Empty;
 
-    public DateTime ApplicationDateUtc { get; set; }
+    public DateTime TreatmentDateUtc { get; set; }
+
+    public TimeOnly? StartTime { get; set; }
+
+    public TimeOnly? EndTime { get; set; }
 
     public string TargetPest { get; set; } = string.Empty;
+
+    public string? ActiveIngredient { get; set; }
+
+    public decimal? HectareDosage { get; set; }
+
+    public decimal? Volume { get; set; }
+
+    public int? HarvestIntervalDays { get; set; }
+
+    public DateOnly? PermittedHarvestDate { get; set; }
+
+    public DateOnly? RealHarvestDate { get; set; }
+
+    public string? SafetyInstruction { get; set; }
+
+    public string? AuthorizerName { get; set; }
 
     public string ApplicationMethod { get; set; } = string.Empty;
 

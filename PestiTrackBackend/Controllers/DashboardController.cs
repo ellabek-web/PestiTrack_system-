@@ -334,7 +334,7 @@ public sealed class DashboardController : ControllerBase
                         application.FarmId == farmId &&
                         application.Status ==
                             PesticideApplicationStatus.Completed &&
-                        application.ApplicationDateUtc >=
+                        application.TreatmentDateUtc >=
                             thirtyDaysAgo);
 
             response.Applications =
@@ -363,7 +363,7 @@ public sealed class DashboardController : ControllerBase
                     .Where(application =>
                         application.FarmId == farmId)
                     .OrderByDescending(application =>
-                        application.ApplicationDateUtc)
+                        application.TreatmentDateUtc)
                     .ThenByDescending(application =>
                         application.CreatedAtUtc)
                     .Take(5)
@@ -371,15 +371,19 @@ public sealed class DashboardController : ControllerBase
                         new RecentApplicationDashboardItem
                         {
                             Id = application.Id,
-                            ApplicationDateUtc =
+                            TreatmentDateUtc =
                                 new DateTimeOffset(
                                     DateTime.SpecifyKind(
-                                        application.ApplicationDateUtc,
+                                        application.TreatmentDateUtc,
                                         DateTimeKind.Utc)),
                             FieldName =
                                 application.Field.Name,
                             CropName =
-                                application.FieldCrop.Crop.Name,
+                                application.FieldCrop != null
+                                    ? application.FieldCrop.Crop.Name
+                                    : application.Plot != null
+                                        ? application.Plot.Crop.Name
+                                        : string.Empty,
                             WorkerName =
                                 application.Worker.FullName,
                             TargetPest =

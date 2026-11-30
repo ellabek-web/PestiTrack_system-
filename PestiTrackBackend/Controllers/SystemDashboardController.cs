@@ -119,7 +119,7 @@ public sealed class SystemDashboardController : ControllerBase
                         application =>
                             application.Status ==
                                 PesticideApplicationStatus.Completed &&
-                            application.ApplicationDateUtc >=
+                            application.TreatmentDateUtc >=
                                 thirtyDaysAgo,
                         cancellationToken)
         });

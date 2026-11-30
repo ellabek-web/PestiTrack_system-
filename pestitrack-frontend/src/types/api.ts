@@ -116,14 +116,17 @@ export interface Product {
   registrationExpiryDate: string | null
   preHarvestIntervalDays: number | null
   reEntryIntervalHours: number | null
-  maxApplicationRate: number | null
-  maxApplicationRateUnit: string | null
+  rate: number
+  rateUnit: string
   maxWindSpeedMetersPerSecond: number | null
   labelNotes: string | null
-  description: string | null
   isActive: boolean
   createdAtUtc: string
 }
+
+export type ProductRateUnit = 'L/ha' | 'Kg/ha'
+
+export const productRateUnits: ProductRateUnit[] = ['L/ha', 'Kg/ha']
 
 export interface InventoryBalance {
   farmId: string
@@ -210,12 +213,26 @@ export interface PesticideApplication {
   farmId: string
   fieldId: string
   fieldName: string
-  fieldCropId: string
+  fieldCropId: string | null
   cropName: string
+  plotId: string | null
+  plotNumber: string | null
+  plotName: string | null
+  plotAreaHectares: number | null
   workerId: string
   workerName: string
-  applicationDateUtc: string
+  treatmentDateUtc: string
+  startTime: string | null
+  endTime: string | null
   targetPest: string
+  activeIngredient: string | null
+  hectareDosage: number | null
+  volume: number | null
+  harvestIntervalDays: number | null
+  permittedHarvestDate: string | null
+  realHarvestDate: string | null
+  safetyInstruction: string | null
+  authorizerName: string | null
   applicationMethod: string
   equipment: string | null
   areaTreatedHectares: number
@@ -314,7 +331,7 @@ export interface FarmDashboard {
   applications: ApplicationDashboardSummary | null
   recentApplications: Array<{
     id: string
-    applicationDateUtc: string
+    treatmentDateUtc: string
     fieldName: string
     cropName: string
     workerName: string
@@ -352,11 +369,13 @@ export interface ApplicationHistoryItem {
   farmId: string
   fieldId: string
   fieldName: string
-  fieldCropId: string
+  fieldCropId: string | null
   cropName: string
+  plotId: string | null
+  plotNumber: string | null
   workerId: string
   workerName: string
-  applicationDateUtc: string
+  treatmentDateUtc: string
   targetPest: string
   applicationMethod: string
   areaTreatedHectares: number
@@ -403,7 +422,7 @@ export interface PagedReport<T> extends PagedResponse<T> {
 
 export interface ApplicationReport extends PagedReport<{
   id: string
-  applicationDateUtc: string
+  treatmentDateUtc: string
   fieldName: string
   cropName: string
   workerName: string
@@ -443,8 +462,8 @@ export interface ProductUsageReport {
     productName: string
     applicationCount: number
     totalQuantityUsed: number
-    firstApplicationDateUtc: string | null
-    lastApplicationDateUtc: string | null
+    firstTreatmentDateUtc: string | null
+    lastTreatmentDateUtc: string | null
   }>
 }
 
@@ -459,7 +478,7 @@ export interface WorkerActivityReport {
     applicationCount: number
     completedApplicationCount: number
     totalAreaTreatedHectares: number
-    lastApplicationDateUtc: string | null
+    lastTreatmentDateUtc: string | null
   }>
 }
 
@@ -530,7 +549,7 @@ export interface ReEntryHoldItem {
   fieldId: string
   fieldName: string
   cropName: string
-  applicationDateUtc: string
+  treatmentDateUtc: string
   reEntryIntervalHours: number
   reEntryAllowedAtUtc: string
   products: string[]

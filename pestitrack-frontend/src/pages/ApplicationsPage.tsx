@@ -30,7 +30,6 @@ import {
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import EditRoundedIcon from '@mui/icons-material/EditRounded'
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded'
 import { ApplicationDetailDialog } from '../components/ApplicationDetailDialog'
@@ -39,77 +38,58 @@ import { ApiError, apiRequest } from '../lib/api'
 import type {
   ApplicationSafetyCheck,
   Field,
-  FieldCrop,
   InventoryBalance,
   PesticideApplication,
+  Plot,
   Product,
   Worker,
 } from '../types/api'
-import { weatherConditions } from '../types/api'
+import { productRateUnits, weatherConditions } from '../types/api'
 
 /* oxlint-disable react/set-state-in-effect -- dialog form resets from the selected application */
 
-interface ProductLinePayload {
+interface ApplicationPayload {
+  fieldId: string
+  plotId: string
+  workerId: string
+  treatmentDateUtc: string
+  startTime: string
+  endTime: string
+  targetPest: string
+  activeIngredient: string
+  hectareDosage: number
+  volume: number
+  harvestIntervalDays: number
+  realHarvestDate: string | null
+  safetyInstruction: string
+  authorizerName: string
+  weatherCondition: string | null
   productId: string
-  batchNumber: string
-  quantityUsed: number
   applicationRate: number
   rateUnit: string
 }
 
-interface ApplicationPayload {
-  fieldId: string
-  fieldCropId: string
-  workerId: string
-  applicationDateUtc: string
-  targetPest: string
-  applicationMethod: string
-  equipment: string | null
-  areaTreatedHectares: number
-  weatherCondition: string | null
-  notes: string | null
-  products: ProductLinePayload[]
+function toTimeInput(value: string | null): string {
+  return value ? value.slice(0, 5) : ''
 }
 
-interface EditableProductLine {
-  key: string
-  productId: string
-  batchNumber: string
-  quantityUsed: string
-  applicationRate: string
-  rateUnit: string
+function toDateInput(value: string): string {
+  return value.slice(0, 10)
 }
 
-function isPlanted(status: FieldCrop['status']) {
-  return status === 'Planted' || status === 2
-}
-
-function toLocalInput(value: string): string {
-  const date = new Date(value)
-  const offset = date.getTimezoneOffset() * 60_000
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16)
-}
-
-function newProductLine(balances: InventoryBalance[]): EditableProductLine {
-  const first = balances[0]
-  return {
-    key: crypto.randomUUID(),
-    productId: first?.productId ?? '',
-    batchNumber: first?.batchNumber ?? '',
-    quantityUsed: '',
-    applicationRate: '',
-    rateUnit: 'L/ha',
-  }
+function addDays(dateStr: string, days: number): string {
+  const date = new Date(`${dateStr}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
 }
 
 interface ApplicationFormProps {
   open: boolean
   application: PesticideApplication | null
-  farmId: string
   fields: Field[]
+  plots: Plot[]
   workers: Worker[]
   products: Product[]
-  balances: InventoryBalance[]
   saving: boolean
   error: string
   onClose: () => void
@@ -119,27 +99,33 @@ interface ApplicationFormProps {
 function ApplicationForm({
   open,
   application,
-  farmId,
   fields,
+  plots,
   workers,
   products,
-  balances,
   saving,
   error,
   onClose,
   onSave,
 }: ApplicationFormProps) {
   const [fieldId, setFieldId] = useState('')
-  const [fieldCropId, setFieldCropId] = useState('')
+  const [plotId, setPlotId] = useState('')
   const [workerId, setWorkerId] = useState('')
-  const [applicationDate, setApplicationDate] = useState('')
+  const [treatmentDate, setTreatmentDate] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [targetPest, setTargetPest] = useState('')
-  const [applicationMethod, setApplicationMethod] = useState('')
-  const [equipment, setEquipment] = useState('')
-  const [area, setArea] = useState('')
+  const [productId, setProductId] = useState('')
+  const [applicationRate, setApplicationRate] = useState('')
+  const [rateUnit, setRateUnit] = useState('L/ha')
+  const [activeIngredient, setActiveIngredient] = useState('')
+  const [hectareDosage, setHectareDosage] = useState('')
+  const [volume, setVolume] = useState('')
+  const [harvestIntervalDays, setHarvestIntervalDays] = useState('')
+  const [realHarvestDate, setRealHarvestDate] = useState('')
+  const [safetyInstruction, setSafetyInstruction] = useState('')
+  const [authorizerName, setAuthorizerName] = useState('')
   const [weatherCondition, setWeatherCondition] = useState('')
-  const [notes, setNotes] = useState('')
-  const [productLines, setProductLines] = useState<EditableProductLine[]>([])
 
   const activeFields = useMemo(
     () => fields.filter((field) => field.isActive),
@@ -150,93 +136,96 @@ function ApplicationForm({
     ? fieldId
     : firstActiveFieldId
 
-  const fieldCropsQuery = useQuery({
-    queryKey: ['field-crops', farmId, effectiveFieldId],
-    queryFn: () =>
-      apiRequest<FieldCrop[]>(`/api/farms/${farmId}/fields/${effectiveFieldId}/crops`),
-    enabled: open && Boolean(effectiveFieldId),
-    retry: false,
-  })
-  const plantedCrops = useMemo(
-    () => (fieldCropsQuery.data ?? []).filter((crop) => isPlanted(crop.status)),
-    [fieldCropsQuery.data],
+  const plotsForField = useMemo(
+    () =>
+      plots.filter((plot) => plot.fieldId === effectiveFieldId && plot.isActive),
+    [plots, effectiveFieldId],
   )
+  const selectedPlot = plotsForField.find((plot) => plot.id === plotId)
+  const activeProducts = useMemo(
+    () => products.filter((product) => product.isActive),
+    [products],
+  )
+
+  const permittedHarvestDate = useMemo(() => {
+    const days = Number.parseInt(harvestIntervalDays, 10)
+    if (!treatmentDate || Number.isNaN(days)) return ''
+    return addDays(treatmentDate, days)
+  }, [treatmentDate, harvestIntervalDays])
 
   useEffect(() => {
     if (!open) return
+    const firstLine = application?.products[0]
+    const firstProduct = firstLine
+      ? products.find((product) => product.id === firstLine.productId)
+      : undefined
     setFieldId(application?.fieldId ?? firstActiveFieldId)
-    setFieldCropId(application?.fieldCropId ?? '')
+    setPlotId(application?.plotId ?? '')
     setWorkerId(application?.workerId ?? workers[0]?.id ?? '')
-    setApplicationDate(
-      toLocalInput(application?.applicationDateUtc ?? new Date().toISOString()),
+    setTreatmentDate(
+      application ? toDateInput(application.treatmentDateUtc) : toDateInput(new Date().toISOString()),
     )
+    setStartTime(toTimeInput(application?.startTime ?? null))
+    setEndTime(toTimeInput(application?.endTime ?? null))
     setTargetPest(application?.targetPest ?? '')
-    setApplicationMethod(application?.applicationMethod ?? '')
-    setEquipment(application?.equipment ?? '')
-    setArea(application?.areaTreatedHectares?.toString() ?? '')
+    setProductId(firstLine?.productId ?? '')
+    setApplicationRate(firstLine ? firstLine.applicationRate.toString() : '')
+    setRateUnit(firstLine?.rateUnit ?? 'L/ha')
+    setActiveIngredient(
+      application?.activeIngredient ?? firstProduct?.activeIngredient ?? '',
+    )
+    setHectareDosage(application?.hectareDosage?.toString() ?? '')
+    setVolume(firstLine ? firstLine.quantityUsed.toString() : '')
+    setHarvestIntervalDays(application?.harvestIntervalDays?.toString() ?? '')
+    setRealHarvestDate(application?.realHarvestDate ?? '')
+    setSafetyInstruction(application?.safetyInstruction ?? '')
+    setAuthorizerName(application?.authorizerName ?? '')
     setWeatherCondition(application?.weatherCondition ?? '')
-    setNotes(application?.notes ?? '')
-    setProductLines(
-      application
-        ? application.products.map((line) => ({
-            key: line.id,
-            productId: line.productId,
-            batchNumber: line.batchNumber,
-            quantityUsed: line.quantityUsed.toString(),
-            applicationRate: line.applicationRate.toString(),
-            rateUnit: line.rateUnit,
-          }))
-        : [newProductLine(balances)],
-    )
-  }, [open, application, firstActiveFieldId, workers, balances])
+  }, [open, application, firstActiveFieldId, workers, products])
 
+  // New applications default to the first plot of the selected field.
   useEffect(() => {
-    if (!open || application || !plantedCrops.length || fieldCropId) return
-    setFieldCropId(plantedCrops[0].id)
-  }, [open, application, plantedCrops, fieldCropId])
+    if (!open || application || plotId) return
+    const first = plotsForField[0]
+    if (first) setPlotId(first.id)
+  }, [open, application, plotsForField, plotId])
 
-  const updateLine = (key: string, patch: Partial<EditableProductLine>) => {
-    setProductLines((current) =>
-      current.map((line) => (line.key === key ? { ...line, ...patch } : line)),
-    )
-  }
-
-  const changeLineProduct = (line: EditableProductLine, productId: string) => {
-    const firstBatch = balances.find((balance) => balance.productId === productId)
-    updateLine(line.key, {
-      productId,
-      batchNumber: firstBatch?.batchNumber ?? '',
-    })
+  const changeProduct = (nextProductId: string) => {
+    const product = products.find((item) => item.id === nextProductId)
+    setProductId(nextProductId)
+    if (product) {
+      setApplicationRate(product.rate.toString())
+      setRateUnit(product.rateUnit)
+      setActiveIngredient(product.activeIngredient ?? '')
+      setHarvestIntervalDays(product.preHarvestIntervalDays?.toString() ?? '')
+    }
   }
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     onSave({
       fieldId: effectiveFieldId,
-      fieldCropId,
+      plotId,
       workerId,
-      applicationDateUtc: new Date(applicationDate).toISOString(),
+      treatmentDateUtc: new Date(`${treatmentDate}T00:00:00.000Z`).toISOString(),
+      startTime: `${startTime}:00`,
+      endTime: `${endTime}:00`,
       targetPest: targetPest.trim(),
-      applicationMethod: applicationMethod.trim(),
-      equipment: equipment.trim() || null,
-      areaTreatedHectares: Number(area),
+      activeIngredient: activeIngredient.trim(),
+      hectareDosage: Number(hectareDosage),
+      volume: Number(volume),
+      harvestIntervalDays: Number.parseInt(harvestIntervalDays, 10),
+      realHarvestDate: realHarvestDate || null,
+      safetyInstruction: safetyInstruction.trim(),
+      authorizerName: authorizerName.trim(),
       weatherCondition: weatherCondition || null,
-      notes: notes.trim() || null,
-      products: productLines.map((line) => ({
-        productId: line.productId,
-        batchNumber: line.batchNumber,
-        quantityUsed: Number(line.quantityUsed),
-        applicationRate: Number(line.applicationRate),
-        rateUnit: line.rateUnit.trim(),
-      })),
+      productId,
+      applicationRate: Number(applicationRate),
+      rateUnit: rateUnit.trim(),
     })
   }
 
-  const applicators = workers.filter((worker) => worker.isActive && worker.isApplicator)
-  const productsWithStock = products.filter(
-    (product) =>
-      product.isActive && balances.some((balance) => balance.productId === product.id),
-  )
+  const operators = workers.filter((worker) => worker.isActive && worker.isApplicator)
 
   return (
     <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="lg">
@@ -245,9 +234,9 @@ function ApplicationForm({
         <DialogContent>
           <Stack spacing={3} sx={{ pt: 1 }}>
             {error && <Alert severity="error">{error}</Alert>}
-            {!productsWithStock.length && (
+            {!plotsForField.length && (
               <Alert severity="warning">
-                Receive product inventory before creating an application.
+                Add a plot for this field before creating an application.
               </Alert>
             )}
             <Box
@@ -258,14 +247,14 @@ function ApplicationForm({
               }}
             >
               <FormControl required>
-                <InputLabel id="application-field-label">Field</InputLabel>
+                <InputLabel id="application-field-label">Field Name</InputLabel>
                 <Select
                   labelId="application-field-label"
-                  label="Field"
+                  label="Field Name"
                   value={effectiveFieldId}
                   onChange={(event) => {
                     setFieldId(event.target.value)
-                    setFieldCropId('')
+                    setPlotId('')
                   }}
                 >
                   {activeFields.map((field) => (
@@ -276,29 +265,63 @@ function ApplicationForm({
                 </Select>
               </FormControl>
               <FormControl required>
-                <InputLabel id="application-crop-label">Planted crop</InputLabel>
+                <InputLabel id="application-plot-label">Plot ID / Plot Number</InputLabel>
                 <Select
-                  labelId="application-crop-label"
-                  label="Planted crop"
-                  value={fieldCropId}
-                  onChange={(event) => setFieldCropId(event.target.value)}
+                  labelId="application-plot-label"
+                  label="Plot ID / Plot Number"
+                  value={plotId}
+                  onChange={(event) => setPlotId(event.target.value)}
                 >
-                  {plantedCrops.map((crop) => (
-                    <MenuItem key={crop.id} value={crop.id}>
-                      {crop.cropName}
+                  {plotsForField.map((plot) => (
+                    <MenuItem key={plot.id} value={plot.id}>
+                      {plot.plotNumber} — {plot.name}
                     </MenuItem>
                   ))}
                 </Select>
               </FormControl>
+              <TextField
+                label="Plot Area"
+                value={
+                  selectedPlot
+                    ? `${selectedPlot.areaHectares} ha (${selectedPlot.areaValue} ${selectedPlot.areaUnit === 'SquareMeters' ? 'm²' : selectedPlot.areaUnit})`
+                    : ''
+                }
+                slotProps={{ input: { readOnly: true } }}
+                helperText="From the selected plot"
+              />
+              <TextField
+                label="Treatment Date"
+                type="date"
+                value={treatmentDate}
+                onChange={(event) => setTreatmentDate(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                required
+              />
+              <TextField
+                label="Start Time"
+                type="time"
+                value={startTime}
+                onChange={(event) => setStartTime(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                required
+              />
+              <TextField
+                label="End Time"
+                type="time"
+                value={endTime}
+                onChange={(event) => setEndTime(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                required
+              />
               <FormControl required>
-                <InputLabel id="applicator-label">Applicator</InputLabel>
+                <InputLabel id="operator-label">Operator Name</InputLabel>
                 <Select
-                  labelId="applicator-label"
-                  label="Applicator"
+                  labelId="operator-label"
+                  label="Operator Name"
                   value={workerId}
                   onChange={(event) => setWorkerId(event.target.value)}
                 >
-                  {applicators.map((worker) => (
+                  {operators.map((worker) => (
                     <MenuItem key={worker.id} value={worker.id}>
                       {worker.fullName}
                     </MenuItem>
@@ -306,48 +329,120 @@ function ApplicationForm({
                 </Select>
               </FormControl>
               <TextField
-                label="Application date"
-                type="datetime-local"
-                value={applicationDate}
-                onChange={(event) => setApplicationDate(event.target.value)}
-                slotProps={{ inputLabel: { shrink: true } }}
+                label="Authorizer Name"
+                value={authorizerName}
+                onChange={(event) => setAuthorizerName(event.target.value)}
+                slotProps={{ htmlInput: { maxLength: 200 } }}
                 required
               />
               <TextField
-                label="Target pest"
+                label="Target Pest"
                 value={targetPest}
                 onChange={(event) => setTargetPest(event.target.value)}
                 slotProps={{ htmlInput: { maxLength: 200 } }}
                 required
               />
+            </Box>
+
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' },
+                gap: 2.5,
+              }}
+            >
+              <FormControl required>
+                <InputLabel id="application-product-label">Product Name</InputLabel>
+                <Select
+                  labelId="application-product-label"
+                  label="Product Name"
+                  value={productId}
+                  onChange={(event) => changeProduct(event.target.value)}
+                >
+                  {activeProducts.map((product) => (
+                    <MenuItem key={product.id} value={product.id}>
+                      {product.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
               <TextField
-                label="Application method"
-                value={applicationMethod}
-                onChange={(event) => setApplicationMethod(event.target.value)}
-                slotProps={{ htmlInput: { maxLength: 100 } }}
-                placeholder="Broadcast spray, spot treatment…"
-                required
-              />
-              <TextField
-                label="Equipment"
-                value={equipment}
-                onChange={(event) => setEquipment(event.target.value)}
-                slotProps={{ htmlInput: { maxLength: 200 } }}
-              />
-              <TextField
-                label="Area treated"
+                label="Rate"
                 type="number"
-                value={area}
-                onChange={(event) => setArea(event.target.value)}
-                slotProps={{ htmlInput: { min: 0.001, step: 0.001 } }}
-                helperText="Hectares"
+                value={applicationRate}
+                onChange={(event) => setApplicationRate(event.target.value)}
+                slotProps={{ htmlInput: { min: 0.0001, step: 'any' } }}
+                helperText="From the product registration"
                 required
+              />
+              <FormControl required>
+                <InputLabel id="application-rate-unit-label">Rate Unit</InputLabel>
+                <Select
+                  labelId="application-rate-unit-label"
+                  label="Rate Unit"
+                  value={rateUnit}
+                  onChange={(event) => setRateUnit(event.target.value)}
+                >
+                  {productRateUnits.map((unit) => (
+                    <MenuItem key={unit} value={unit}>
+                      {unit}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <TextField
+                label="Active Ingredient"
+                value={activeIngredient}
+                onChange={(event) => setActiveIngredient(event.target.value)}
+                slotProps={{ htmlInput: { maxLength: 300 } }}
+                helperText="From the product registration"
+                required
+              />
+              <TextField
+                label="Hectare (gm/cc)"
+                type="number"
+                value={hectareDosage}
+                onChange={(event) => setHectareDosage(event.target.value)}
+                slotProps={{ htmlInput: { min: 0.001, step: 'any' } }}
+                required
+              />
+              <TextField
+                label="Volume"
+                type="number"
+                value={volume}
+                onChange={(event) => setVolume(event.target.value)}
+                slotProps={{ htmlInput: { min: 0.001, step: 'any' } }}
+                helperText={rateUnit ? `in ${rateUnit}` : undefined}
+                required
+              />
+              <TextField
+                label="Harvest Interval"
+                type="number"
+                value={harvestIntervalDays}
+                onChange={(event) => setHarvestIntervalDays(event.target.value)}
+                slotProps={{ htmlInput: { min: 0, max: 3650, step: 1 } }}
+                helperText="Days after treatment"
+                required
+              />
+              <TextField
+                label="Permitted Harvest Date"
+                type="date"
+                value={permittedHarvestDate}
+                slotProps={{ input: { readOnly: true }, inputLabel: { shrink: true } }}
+                helperText="Treatment Date + Harvest Interval"
+              />
+              <TextField
+                label="Real Harvest Date"
+                type="date"
+                value={realHarvestDate}
+                onChange={(event) => setRealHarvestDate(event.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
               />
               <FormControl>
-                <InputLabel id="application-weather-label">Weather conditions</InputLabel>
+                <InputLabel id="application-weather-label">Weather</InputLabel>
                 <Select
                   labelId="application-weather-label"
-                  label="Weather conditions"
+                  label="Weather"
                   value={weatherCondition}
                   onChange={(event) => setWeatherCondition(event.target.value)}
                 >
@@ -359,146 +454,16 @@ function ApplicationForm({
                   ))}
                 </Select>
               </FormControl>
+              <TextField
+                label="Safety Instruction"
+                value={safetyInstruction}
+                onChange={(event) => setSafetyInstruction(event.target.value)}
+                slotProps={{ htmlInput: { maxLength: 2000 } }}
+                multiline
+                minRows={2}
+                required
+              />
             </Box>
-
-            <Box>
-              <Stack
-                direction="row"
-                sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}
-              >
-                <Typography variant="h6" sx={{ fontWeight: 750 }}>
-                  Products used
-                </Typography>
-                <Button
-                  startIcon={<AddRoundedIcon />}
-                  onClick={() =>
-                    setProductLines((current) => [...current, newProductLine(balances)])
-                  }
-                  disabled={!productsWithStock.length}
-                >
-                  Add product
-                </Button>
-              </Stack>
-              <Stack spacing={2}>
-                {productLines.map((line, index) => {
-                  const batches = balances.filter(
-                    (balance) => balance.productId === line.productId,
-                  )
-                  const available = batches.find(
-                    (balance) => balance.batchNumber === line.batchNumber,
-                  )?.quantityOnHand
-                  return (
-                    <Card key={line.key} variant="outlined" sx={{ p: 2 }}>
-                      <Box
-                        sx={{
-                          display: 'grid',
-                          gridTemplateColumns: {
-                            xs: '1fr',
-                            md: '2fr 1.5fr 1fr 1fr 1fr auto',
-                          },
-                          gap: 2,
-                          alignItems: 'start',
-                        }}
-                      >
-                        <FormControl required size="small">
-                          <InputLabel id={`product-${line.key}`}>Product</InputLabel>
-                          <Select
-                            labelId={`product-${line.key}`}
-                            label="Product"
-                            value={line.productId}
-                            onChange={(event) =>
-                              changeLineProduct(line, event.target.value)
-                            }
-                          >
-                            {productsWithStock.map((product) => (
-                              <MenuItem key={product.id} value={product.id}>
-                                {product.name}
-                              </MenuItem>
-                            ))}
-                          </Select>
-                        </FormControl>
-                        <FormControl required size="small">
-                          <InputLabel id={`batch-${line.key}`}>Batch</InputLabel>
-                          <Select
-                            labelId={`batch-${line.key}`}
-                            label="Batch"
-                            value={line.batchNumber}
-                            onChange={(event) =>
-                              updateLine(line.key, { batchNumber: event.target.value })
-                            }
-                          >
-                            {batches.map((batch) => (
-                              <MenuItem key={batch.batchNumber} value={batch.batchNumber}>
-                                {batch.batchNumber} ({batch.quantityOnHand})
-                              </MenuItem>
-                            ))}
-                          </Select>
-                        </FormControl>
-                        <TextField
-                          label="Quantity"
-                          type="number"
-                          size="small"
-                          value={line.quantityUsed}
-                          onChange={(event) =>
-                            updateLine(line.key, { quantityUsed: event.target.value })
-                          }
-                          slotProps={{
-                            htmlInput: { min: 0.001, max: available, step: 0.001 },
-                          }}
-                          helperText={available == null ? '' : `${available} available`}
-                          required
-                        />
-                        <TextField
-                          label="Rate"
-                          type="number"
-                          size="small"
-                          value={line.applicationRate}
-                          onChange={(event) =>
-                            updateLine(line.key, { applicationRate: event.target.value })
-                          }
-                          slotProps={{ htmlInput: { min: 0.001, step: 0.001 } }}
-                          required
-                        />
-                        <TextField
-                          label="Rate unit"
-                          size="small"
-                          value={line.rateUnit}
-                          onChange={(event) =>
-                            updateLine(line.key, { rateUnit: event.target.value })
-                          }
-                          slotProps={{ htmlInput: { maxLength: 50 } }}
-                          required
-                        />
-                        <Tooltip title="Remove product">
-                          <span>
-                            <IconButton
-                              onClick={() =>
-                                setProductLines((current) =>
-                                  current.filter((item) => item.key !== line.key),
-                                )
-                              }
-                              disabled={productLines.length === 1}
-                              aria-label={`Remove product ${index + 1}`}
-                            >
-                              <DeleteOutlineRoundedIcon />
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                      </Box>
-                    </Card>
-                  )
-                })}
-              </Stack>
-            </Box>
-
-            <TextField
-              label="Notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              slotProps={{ htmlInput: { maxLength: 1000 } }}
-              multiline
-              minRows={3}
-            />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ p: 3, pt: 1 }}>
@@ -510,9 +475,9 @@ function ApplicationForm({
             variant="contained"
             disabled={
               saving ||
-              !plantedCrops.length ||
-              !applicators.length ||
-              !productsWithStock.length
+              !plotsForField.length ||
+              !operators.length ||
+              !activeProducts.length
             }
           >
             {saving ? 'Saving…' : application ? 'Save draft' : 'Create draft'}
@@ -554,6 +519,8 @@ function CompleteDialog({
 
   const checks =
     application?.products.map((line) => {
+      // Lines without a batch carry no stock deduction (Part 2 applications).
+      if (!line.batchNumber) return { line, available: null, sufficient: true }
       const available =
         balances.find(
           (balance) =>
@@ -563,6 +530,7 @@ function CompleteDialog({
       return { line, available, sufficient: available >= line.quantityUsed }
     }) ?? []
   const hasSafetyViolations = Boolean(safetyQuery.data && !safetyQuery.data.isCompliant)
+  const hasStockLines = checks.some((check) => check.line.batchNumber)
   const canComplete =
     checks.length > 0 &&
     checks.every((check) => check.sufficient) &&
@@ -574,9 +542,15 @@ function CompleteDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
-          <Alert severity="warning">
-            Completion permanently issues inventory and the application can no longer be edited.
-          </Alert>
+          {hasStockLines ? (
+            <Alert severity="warning">
+              Completion permanently issues inventory and the application can no longer be edited.
+            </Alert>
+          ) : (
+            <Alert severity="info">
+              Completion marks the application complete. No stock is deducted for this application.
+            </Alert>
+          )}
           {safetyQuery.data && (
             <Stack spacing={1}>
               {!safetyQuery.data.isCompliant && (
@@ -618,10 +592,13 @@ function CompleteDialog({
             >
               <Box>
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                  {line.productName} · {line.batchNumber}
+                  {line.productName}
+                  {line.batchNumber ? ` · ${line.batchNumber}` : ''}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  Requires {line.quantityUsed}; {available} available
+                  {line.batchNumber
+                    ? `Requires ${line.quantityUsed}; ${available} available`
+                    : `Volume ${line.quantityUsed} ${line.rateUnit} · No stock deduction`}
                 </Typography>
               </Box>
               <Chip
@@ -643,7 +620,11 @@ function CompleteDialog({
           onClick={onComplete}
           disabled={completing || !canComplete}
         >
-          {completing ? 'Completing…' : 'Complete and issue stock'}
+          {completing
+            ? 'Completing…'
+            : hasStockLines
+              ? 'Complete and issue stock'
+              : 'Complete application'}
         </Button>
       </DialogActions>
     </Dialog>
@@ -676,6 +657,12 @@ export function ApplicationsPage() {
     queryKey: ['fields', selectedFarmId],
     queryFn: () => apiRequest<Field[]>(`/api/farms/${selectedFarmId}/fields`),
     enabled: Boolean(selectedFarmId) && canCreate && hasPermission('fields.view'),
+    retry: false,
+  })
+  const plotsQuery = useQuery({
+    queryKey: ['plots', selectedFarmId],
+    queryFn: () => apiRequest<Plot[]>(`/api/farms/${selectedFarmId}/plots`),
+    enabled: Boolean(selectedFarmId) && canCreate && hasPermission('plots.view'),
     retry: false,
   })
   const workersQuery = useQuery({
@@ -758,6 +745,7 @@ export function ApplicationsPage() {
   const pageError =
     applicationsQuery.error ??
     fieldsQuery.error ??
+    plotsQuery.error ??
     workersQuery.error ??
     productsQuery.error ??
     balancesQuery.error
@@ -801,7 +789,7 @@ export function ApplicationsPage() {
               No pesticide applications
             </Typography>
             <Typography color="text.secondary">
-              Create a draft application for a planted crop.
+              Create a draft application for a plot.
             </Typography>
           </Stack>
         ) : (
@@ -809,10 +797,10 @@ export function ApplicationsPage() {
             <Table>
               <TableHead>
                 <TableRow>
-                  <TableCell>Date</TableCell>
+                  <TableCell>Treatment date</TableCell>
                   <TableCell>Field / crop</TableCell>
                   <TableCell>Target</TableCell>
-                  <TableCell>Applicator</TableCell>
+                  <TableCell>Operator</TableCell>
                   <TableCell>Products</TableCell>
                   <TableCell>Status</TableCell>
                   <TableCell align="right">Actions</TableCell>
@@ -821,27 +809,41 @@ export function ApplicationsPage() {
               <TableBody>
                 {applicationsQuery.data.map((application) => (
                   <TableRow key={application.id} hover>
-                    <TableCell>{new Date(application.applicationDateUtc).toLocaleString()}</TableCell>
+                    <TableCell>
+                      {new Date(application.treatmentDateUtc).toLocaleDateString()}
+                      {application.startTime && application.endTime && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          {application.startTime.slice(0, 5)}–{application.endTime.slice(0, 5)}
+                        </Typography>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 700 }}>
                         {application.fieldName}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {application.cropName} · {application.areaTreatedHectares} ha
+                        {application.cropName}
+                        {application.plotNumber ? ` · Plot ${application.plotNumber}` : ''}
+                        {application.plotAreaHectares != null
+                          ? ` · ${application.plotAreaHectares} ha`
+                          : ` · ${application.areaTreatedHectares} ha`}
                       </Typography>
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2">{application.targetPest}</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {application.applicationMethod}
-                      </Typography>
+                      {application.applicationMethod && (
+                        <Typography variant="caption" color="text.secondary">
+                          {application.applicationMethod}
+                        </Typography>
+                      )}
                     </TableCell>
                     <TableCell>{application.workerName}</TableCell>
                     <TableCell>
                       <Stack spacing={0.5}>
                         {application.products.map((line) => (
                           <Typography key={line.id} variant="caption">
-                            {line.productName}: {line.quantityUsed} ({line.batchNumber})
+                            {line.productName}: {line.quantityUsed} {line.rateUnit}
+                            {line.batchNumber ? ` (${line.batchNumber})` : ''}
                           </Typography>
                         ))}
                       </Stack>
@@ -899,11 +901,10 @@ export function ApplicationsPage() {
       <ApplicationForm
         open={formOpen}
         application={editingApplication}
-        farmId={selectedFarmId}
         fields={fieldsQuery.data ?? []}
+        plots={plotsQuery.data ?? []}
         workers={workersQuery.data ?? []}
         products={productsQuery.data ?? []}
-        balances={balancesQuery.data ?? []}
         saving={saveMutation.isPending}
         error={formError}
         onClose={() => setFormOpen(false)}

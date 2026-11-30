@@ -38,18 +38,17 @@ public sealed class UpdateProductRequest
     [Range(0, 8760)]
     public int? ReEntryIntervalHours { get; set; }
 
+    [Required]
     [Range(0.0001, 1000000)]
-    public decimal? MaxApplicationRate { get; set; }
+    public decimal Rate { get; set; }
 
+    [Required]
     [StringLength(50)]
-    public string? MaxApplicationRateUnit { get; set; }
+    public string RateUnit { get; set; } = string.Empty;
 
     [Range(0, 100)]
     public decimal? MaxWindSpeedMetersPerSecond { get; set; }
 
     [StringLength(2000)]
     public string? LabelNotes { get; set; }
-
-    [StringLength(1000)]
-    public string? Description { get; set; }
 }

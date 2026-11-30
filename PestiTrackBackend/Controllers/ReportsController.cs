@@ -72,7 +72,7 @@ public sealed class ReportsController : ControllerBase
         var items = await ProjectApplications(
                 query
                     .OrderByDescending(application =>
-                        application.ApplicationDateUtc)
+                        application.TreatmentDateUtc)
                     .ThenByDescending(application =>
                         application.Id))
             .Skip((request.Page - 1) * request.PageSize)
@@ -200,7 +200,7 @@ public sealed class ReportsController : ControllerBase
                 (application, product) => new
                 {
                     application.Id,
-                    application.ApplicationDateUtc,
+                    application.TreatmentDateUtc,
                     product.ProductId,
                     ProductName = product.Product.Name,
                     product.QuantityUsed
@@ -220,10 +220,10 @@ public sealed class ReportsController : ControllerBase
                     .Count(),
                 TotalQuantityUsed = group.Sum(item =>
                     item.QuantityUsed),
-                FirstApplicationDateUtc = group.Min(item =>
-                    item.ApplicationDateUtc),
-                LastApplicationDateUtc = group.Max(item =>
-                    item.ApplicationDateUtc)
+                FirstTreatmentDateUtc = group.Min(item =>
+                    item.TreatmentDateUtc),
+                LastTreatmentDateUtc = group.Max(item =>
+                    item.TreatmentDateUtc)
             })
             .OrderByDescending(item =>
                 item.TotalQuantityUsed)
@@ -237,10 +237,10 @@ public sealed class ReportsController : ControllerBase
                 ProductName = item.ProductName,
                 ApplicationCount = item.ApplicationCount,
                 TotalQuantityUsed = item.TotalQuantityUsed,
-                FirstApplicationDateUtc = ToUtcOffset(
-                    item.FirstApplicationDateUtc),
-                LastApplicationDateUtc = ToUtcOffset(
-                    item.LastApplicationDateUtc)
+                FirstTreatmentDateUtc = ToUtcOffset(
+                    item.FirstTreatmentDateUtc),
+                LastTreatmentDateUtc = ToUtcOffset(
+                    item.LastTreatmentDateUtc)
             })
             .ToList();
 
@@ -296,8 +296,8 @@ public sealed class ReportsController : ControllerBase
                 TotalAreaTreatedHectares = group.Sum(
                     application =>
                         application.AreaTreatedHectares),
-                LastApplicationDateUtc = group.Max(application =>
-                    application.ApplicationDateUtc)
+                LastTreatmentDateUtc = group.Max(application =>
+                    application.TreatmentDateUtc)
             })
             .OrderByDescending(item =>
                 item.ApplicationCount)
@@ -316,8 +316,8 @@ public sealed class ReportsController : ControllerBase
                     item.CompletedApplicationCount,
                 TotalAreaTreatedHectares =
                     item.TotalAreaTreatedHectares,
-                LastApplicationDateUtc = ToUtcOffset(
-                    item.LastApplicationDateUtc)
+                LastTreatmentDateUtc = ToUtcOffset(
+                    item.LastTreatmentDateUtc)
             })
             .ToList();
 
@@ -354,7 +354,7 @@ public sealed class ReportsController : ControllerBase
         var items = await ProjectApplications(
                 query
                     .OrderByDescending(application =>
-                        application.ApplicationDateUtc)
+                        application.TreatmentDateUtc)
                     .ThenByDescending(application =>
                         application.Id))
             .Take(MaximumExportRows + 1)
@@ -379,7 +379,7 @@ public sealed class ReportsController : ControllerBase
             items.Select(item => (IReadOnlyList<string?>)
             [
                 item.Id.ToString(),
-                item.ApplicationDateUtc.ToString("O"),
+                item.TreatmentDateUtc.ToString("O"),
                 item.FieldName,
                 item.CropName,
                 item.WorkerName,
@@ -493,8 +493,8 @@ public sealed class ReportsController : ControllerBase
                 item.ApplicationCount.ToString(
                     CultureInfo.InvariantCulture),
                 FormatDecimal(item.TotalQuantityUsed),
-                item.FirstApplicationDateUtc?.ToString("O"),
-                item.LastApplicationDateUtc?.ToString("O")
+                item.FirstTreatmentDateUtc?.ToString("O"),
+                item.LastTreatmentDateUtc?.ToString("O")
             ]));
 
         return CsvFile(
@@ -544,7 +544,7 @@ public sealed class ReportsController : ControllerBase
                 item.CompletedApplicationCount.ToString(
                     CultureInfo.InvariantCulture),
                 FormatDecimal(item.TotalAreaTreatedHectares),
-                item.LastApplicationDateUtc?.ToString("O")
+                item.LastTreatmentDateUtc?.ToString("O")
             ]));
 
         return CsvFile(
@@ -663,8 +663,8 @@ public sealed class ReportsController : ControllerBase
                     item.ApplicationCount.ToString(
                         CultureInfo.InvariantCulture),
                     FormatDecimal(item.TotalQuantityUsed),
-                    item.FirstApplicationDateUtc?.ToString("O"),
-                    item.LastApplicationDateUtc?.ToString("O")
+                    item.FirstTreatmentDateUtc?.ToString("O"),
+                    item.LastTreatmentDateUtc?.ToString("O")
                 ])
                 .ToList()
         };
@@ -727,7 +727,7 @@ public sealed class ReportsController : ControllerBase
                         CultureInfo.InvariantCulture),
                     FormatDecimal(
                         item.TotalAreaTreatedHectares),
-                    item.LastApplicationDateUtc?.ToString("O")
+                    item.LastTreatmentDateUtc?.ToString("O")
                 ])
                 .ToList()
         };
@@ -746,7 +746,7 @@ public sealed class ReportsController : ControllerBase
         var items = await ProjectApplications(
                 ApplyApplicationFilters(farmId, request)
                     .OrderByDescending(application =>
-                        application.ApplicationDateUtc)
+                        application.TreatmentDateUtc)
                     .ThenByDescending(application =>
                         application.Id))
             .Take(MaximumExportRows + 1)
@@ -776,7 +776,7 @@ public sealed class ReportsController : ControllerBase
                 .Select(item => (IReadOnlyList<string?>)
                 [
                     item.Id.ToString(),
-                    item.ApplicationDateUtc.ToString("O"),
+                    item.TreatmentDateUtc.ToString("O"),
                     item.FieldName,
                     item.CropName,
                     item.WorkerName,
@@ -855,14 +855,14 @@ public sealed class ReportsController : ControllerBase
         {
             var fromUtc = request.FromUtc.Value.UtcDateTime;
             query = query.Where(application =>
-                application.ApplicationDateUtc >= fromUtc);
+                application.TreatmentDateUtc >= fromUtc);
         }
 
         if (request.ToUtc.HasValue)
         {
             var toUtc = request.ToUtc.Value.UtcDateTime;
             query = query.Where(application =>
-                application.ApplicationDateUtc <= toUtc);
+                application.TreatmentDateUtc <= toUtc);
         }
 
         if (request.FieldId.HasValue)
@@ -946,12 +946,16 @@ public sealed class ReportsController : ControllerBase
             new ApplicationReportItem
             {
                 Id = application.Id,
-                ApplicationDateUtc = new DateTimeOffset(
+                TreatmentDateUtc = new DateTimeOffset(
                     DateTime.SpecifyKind(
-                        application.ApplicationDateUtc,
+                        application.TreatmentDateUtc,
                         DateTimeKind.Utc)),
                 FieldName = application.Field.Name,
-                CropName = application.FieldCrop.Crop.Name,
+                CropName = application.FieldCrop != null
+                    ? application.FieldCrop.Crop.Name
+                    : application.Plot != null
+                        ? application.Plot.Crop.Name
+                        : string.Empty,
                 WorkerName = application.Worker.FullName,
                 TargetPest = application.TargetPest,
                 ApplicationMethod =

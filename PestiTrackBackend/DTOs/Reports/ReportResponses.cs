@@ -29,7 +29,7 @@ public sealed class ApplicationReportItem
 {
     public Guid Id { get; set; }
 
-    public DateTimeOffset ApplicationDateUtc { get; set; }
+    public DateTimeOffset TreatmentDateUtc { get; set; }
 
     public string FieldName { get; set; } = string.Empty;
 
@@ -100,9 +100,9 @@ public sealed class ProductUsageReportItem
 
     public decimal TotalQuantityUsed { get; set; }
 
-    public DateTimeOffset? FirstApplicationDateUtc { get; set; }
+    public DateTimeOffset? FirstTreatmentDateUtc { get; set; }
 
-    public DateTimeOffset? LastApplicationDateUtc { get; set; }
+    public DateTimeOffset? LastTreatmentDateUtc { get; set; }
 }
 
 public sealed class WorkerActivityReportResponse
@@ -130,5 +130,5 @@ public sealed class WorkerActivityReportItem
 
     public decimal TotalAreaTreatedHectares { get; set; }
 
-    public DateTimeOffset? LastApplicationDateUtc { get; set; }
+    public DateTimeOffset? LastTreatmentDateUtc { get; set; }
 }

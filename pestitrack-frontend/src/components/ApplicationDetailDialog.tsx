@@ -76,12 +76,48 @@ export function ApplicationDetailDialog({
               }}
             >
               {[
-                ['Date', new Date(detailQuery.data.applicationDateUtc).toLocaleString()],
+                ['Treatment date', new Date(detailQuery.data.treatmentDateUtc).toLocaleDateString()],
+                [
+                  'Start / End Time',
+                  detailQuery.data.startTime && detailQuery.data.endTime
+                    ? `${detailQuery.data.startTime.slice(0, 5)} – ${detailQuery.data.endTime.slice(0, 5)}`
+                    : '—',
+                ],
                 ['Status', detailQuery.data.status],
                 ['Field', detailQuery.data.fieldName],
+                [
+                  'Plot',
+                  detailQuery.data.plotNumber
+                    ? `${detailQuery.data.plotNumber}${detailQuery.data.plotName ? ` — ${detailQuery.data.plotName}` : ''}`
+                    : '—',
+                ],
+                [
+                  'Plot Area',
+                  detailQuery.data.plotAreaHectares != null
+                    ? `${detailQuery.data.plotAreaHectares} ha`
+                    : `${detailQuery.data.areaTreatedHectares} ha`,
+                ],
                 ['Crop', detailQuery.data.cropName],
-                ['Applicator', detailQuery.data.workerName],
+                ['Operator Name', detailQuery.data.workerName],
+                ['Authorizer Name', displayValue(detailQuery.data.authorizerName)],
                 ['Target pest', detailQuery.data.targetPest],
+                ['Active Ingredient', displayValue(detailQuery.data.activeIngredient)],
+                ['Hectare (gm/cc)', displayValue(detailQuery.data.hectareDosage)],
+                [
+                  'Volume',
+                  detailQuery.data.volume != null
+                    ? `${detailQuery.data.volume} ${detailQuery.data.products[0]?.rateUnit ?? ''}`.trim()
+                    : '—',
+                ],
+                [
+                  'Harvest Interval',
+                  detailQuery.data.harvestIntervalDays != null
+                    ? `${detailQuery.data.harvestIntervalDays} days`
+                    : '—',
+                ],
+                ['Permitted Harvest Date', displayValue(detailQuery.data.permittedHarvestDate)],
+                ['Real Harvest Date', displayValue(detailQuery.data.realHarvestDate)],
+                ['Safety Instruction', displayValue(detailQuery.data.safetyInstruction)],
                 ['Method', detailQuery.data.applicationMethod],
                 ['Equipment', displayValue(detailQuery.data.equipment)],
                 ['Area treated', `${detailQuery.data.areaTreatedHectares} ha`],
@@ -199,17 +235,25 @@ export function ApplicationDetailDialog({
                     >
                       <Box>
                         <Typography sx={{ fontWeight: 700 }}>
-                          {product.productName} · Batch {product.batchNumber}
+                          {product.productName}
+                          {product.batchNumber ? ` · Batch ${product.batchNumber}` : ''}
                         </Typography>
                         <Typography variant="body2" color="text.secondary">
-                          {product.quantityUsed} used at {product.applicationRate}{' '}
-                          {product.rateUnit}
+                          {product.batchNumber
+                            ? `${product.quantityUsed} used at ${product.applicationRate} ${product.rateUnit}`
+                            : `${product.quantityUsed} ${product.rateUnit} volume at ${product.applicationRate} ${product.rateUnit} · No stock deduction`}
                         </Typography>
                       </Box>
                       <Chip
                         size="small"
-                        label={product.inventoryTransaction ? 'Stock deducted' : 'Not deducted yet'}
-                        color={product.inventoryTransaction ? 'success' : 'default'}
+                        label={
+                          !product.batchNumber
+                            ? 'No stock deduction'
+                            : product.inventoryTransaction
+                              ? 'Stock deducted'
+                              : 'Not deducted yet'
+                        }
+                        color={product.inventoryTransaction && product.batchNumber ? 'success' : 'default'}
                       />
                     </Stack>
                     {product.inventoryTransaction && (

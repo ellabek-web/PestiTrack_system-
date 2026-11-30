@@ -210,7 +210,7 @@ public sealed class ReEntryHoldItem
 
     public string CropName { get; set; } = string.Empty;
 
-    public DateTimeOffset ApplicationDateUtc { get; set; }
+    public DateTimeOffset TreatmentDateUtc { get; set; }
 
     public int ReEntryIntervalHours { get; set; }
 

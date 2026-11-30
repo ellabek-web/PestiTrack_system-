@@ -51,11 +51,10 @@ public sealed class ProductsController : ControllerBase
                 RegistrationExpiryDate = product.RegistrationExpiryDate,
                 PreHarvestIntervalDays = product.PreHarvestIntervalDays,
                 ReEntryIntervalHours = product.ReEntryIntervalHours,
-                MaxApplicationRate = product.MaxApplicationRate,
-                MaxApplicationRateUnit = product.MaxApplicationRateUnit,
+                Rate = product.Rate,
+                RateUnit = product.RateUnit,
                 MaxWindSpeedMetersPerSecond = product.MaxWindSpeedMetersPerSecond,
                 LabelNotes = product.LabelNotes,
-                Description = product.Description,
                 IsActive = product.IsActive,
                 CreatedAtUtc = product.CreatedAtUtc
             })
@@ -94,11 +93,10 @@ public sealed class ProductsController : ControllerBase
                 RegistrationExpiryDate = product.RegistrationExpiryDate,
                 PreHarvestIntervalDays = product.PreHarvestIntervalDays,
                 ReEntryIntervalHours = product.ReEntryIntervalHours,
-                MaxApplicationRate = product.MaxApplicationRate,
-                MaxApplicationRateUnit = product.MaxApplicationRateUnit,
+                Rate = product.Rate,
+                RateUnit = product.RateUnit,
                 MaxWindSpeedMetersPerSecond = product.MaxWindSpeedMetersPerSecond,
                 LabelNotes = product.LabelNotes,
-                Description = product.Description,
                 IsActive = product.IsActive,
                 CreatedAtUtc = product.CreatedAtUtc
             })
@@ -135,14 +133,21 @@ public sealed class ProductsController : ControllerBase
             RegistrationExpiryDate = request.RegistrationExpiryDate,
             PreHarvestIntervalDays = request.PreHarvestIntervalDays,
             ReEntryIntervalHours = request.ReEntryIntervalHours,
-            MaxApplicationRate = request.MaxApplicationRate,
-            MaxApplicationRateUnit = Normalize(request.MaxApplicationRateUnit),
+            Rate = request.Rate,
+            RateUnit = Normalize(request.RateUnit),
             MaxWindSpeedMetersPerSecond = request.MaxWindSpeedMetersPerSecond,
             LabelNotes = Normalize(request.LabelNotes),
-            Description = Normalize(request.Description),
             IsActive = true,
             CreatedAtUtc = DateTime.UtcNow
         };
+
+        if (!ProductRateUnits.IsValid(request.RateUnit))
+        {
+            return BadRequest(new
+            {
+                message = "Rate unit must be L/ha or Kg/ha."
+            });
+        }
 
         _db.Products.Add(product);
 
@@ -188,11 +193,18 @@ public sealed class ProductsController : ControllerBase
         product.RegistrationExpiryDate = request.RegistrationExpiryDate;
         product.PreHarvestIntervalDays = request.PreHarvestIntervalDays;
         product.ReEntryIntervalHours = request.ReEntryIntervalHours;
-        product.MaxApplicationRate = request.MaxApplicationRate;
-        product.MaxApplicationRateUnit = Normalize(request.MaxApplicationRateUnit);
+        product.Rate = request.Rate;
+        product.RateUnit = Normalize(request.RateUnit);
         product.MaxWindSpeedMetersPerSecond = request.MaxWindSpeedMetersPerSecond;
         product.LabelNotes = Normalize(request.LabelNotes);
-        product.Description = Normalize(request.Description);
+
+        if (!ProductRateUnits.IsValid(request.RateUnit))
+        {
+            return BadRequest(new
+            {
+                message = "Rate unit must be L/ha or Kg/ha."
+            });
+        }
 
         await _db.SaveChangesAsync(cancellationToken);
 
@@ -243,11 +255,10 @@ public sealed class ProductsController : ControllerBase
             RegistrationExpiryDate = product.RegistrationExpiryDate,
             PreHarvestIntervalDays = product.PreHarvestIntervalDays,
             ReEntryIntervalHours = product.ReEntryIntervalHours,
-            MaxApplicationRate = product.MaxApplicationRate,
-            MaxApplicationRateUnit = product.MaxApplicationRateUnit,
+            Rate = product.Rate,
+            RateUnit = product.RateUnit,
             MaxWindSpeedMetersPerSecond = product.MaxWindSpeedMetersPerSecond,
             LabelNotes = product.LabelNotes,
-            Description = product.Description,
             IsActive = product.IsActive,
             CreatedAtUtc = product.CreatedAtUtc
         };

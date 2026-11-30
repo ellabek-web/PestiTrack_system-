@@ -27,15 +27,13 @@ public sealed class ProductResponse
 
     public int? ReEntryIntervalHours { get; set; }
 
-    public decimal? MaxApplicationRate { get; set; }
+    public decimal Rate { get; set; }
 
-    public string? MaxApplicationRateUnit { get; set; }
+    public string RateUnit { get; set; } = string.Empty;
 
     public decimal? MaxWindSpeedMetersPerSecond { get; set; }
 
     public string? LabelNotes { get; set; }
-
-    public string? Description { get; set; }
 
     public bool IsActive { get; set; }
 

@@ -7,6 +7,8 @@ using PestiTrackBackend.DTOs.Applications;
 using PestiTrackBackend.DTOs.Compliance;
 using PestiTrackBackend.Models.Applications;
 using PestiTrackBackend.Models.Crops;
+using PestiTrackBackend.Models.Farms;
+using PestiTrackBackend.Models.Products;
 using PestiTrackBackend.Models.Weather;
 using PestiTrackBackend.Security;
 using PestiTrackBackend.Security.Authorization;
@@ -47,7 +49,7 @@ public sealed class PesticideApplicationsController : ControllerBase
     {
         var applications = await ApplicationQuery()
             .Where(a => a.FarmId == farmId)
-            .OrderByDescending(a => a.ApplicationDateUtc)
+            .OrderByDescending(a => a.TreatmentDateUtc)
             .ThenByDescending(a => a.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
@@ -115,14 +117,14 @@ public sealed class PesticideApplicationsController : ControllerBase
         {
             var fromUtc = request.FromUtc.Value.UtcDateTime;
             query = query.Where(application =>
-                application.ApplicationDateUtc >= fromUtc);
+                application.TreatmentDateUtc >= fromUtc);
         }
 
         if (request.ToUtc.HasValue)
         {
             var toUtc = request.ToUtc.Value.UtcDateTime;
             query = query.Where(application =>
-                application.ApplicationDateUtc <= toUtc);
+                application.TreatmentDateUtc <= toUtc);
         }
 
         if (!string.IsNullOrWhiteSpace(request.Search))
@@ -136,6 +138,8 @@ public sealed class PesticideApplicationsController : ControllerBase
                     application.Equipment.Contains(search)) ||
                 application.Field.Name.Contains(search) ||
                 application.FieldCrop.Crop.Name.Contains(search) ||
+                application.Plot.Crop.Name.Contains(search) ||
+                application.Plot.PlotNumber.Contains(search) ||
                 application.Worker.FullName.Contains(search) ||
                 application.Products.Any(product =>
                     product.Product.Name.Contains(search) ||
@@ -146,7 +150,7 @@ public sealed class PesticideApplicationsController : ControllerBase
 
         var items = await query
             .OrderByDescending(application =>
-                application.ApplicationDateUtc)
+                application.TreatmentDateUtc)
             .ThenByDescending(application =>
                 application.CreatedAtUtc)
             .ThenByDescending(application =>
@@ -161,12 +165,18 @@ public sealed class PesticideApplicationsController : ControllerBase
                     FieldId = application.FieldId,
                     FieldName = application.Field.Name,
                     FieldCropId = application.FieldCropId,
-                    CropName = application.FieldCrop.Crop.Name,
+                    CropName = application.FieldCrop != null
+                        ? application.FieldCrop.Crop.Name
+                        : application.Plot != null
+                            ? application.Plot.Crop.Name
+                            : string.Empty,
+                    PlotId = application.PlotId,
+                    PlotNumber = application.Plot != null ? application.Plot.PlotNumber : null,
                     WorkerId = application.WorkerId,
                     WorkerName = application.Worker.FullName,
-                    ApplicationDateUtc = new DateTimeOffset(
+                    TreatmentDateUtc = new DateTimeOffset(
                         DateTime.SpecifyKind(
-                            application.ApplicationDateUtc,
+                            application.TreatmentDateUtc,
                             DateTimeKind.Utc)),
                     TargetPest = application.TargetPest,
                     ApplicationMethod =
@@ -249,7 +259,7 @@ public sealed class PesticideApplicationsController : ControllerBase
             return NotFound(new { message = "Pesticide application not found." });
 
         var checks = new List<SafetyCheckItem>();
-        var applicationDate = DateOnly.FromDateTime(application.ApplicationDateUtc);
+        var applicationDate = DateOnly.FromDateTime(application.TreatmentDateUtc);
 
         // 1. Applicator certification check.
         if (!application.Worker.IsActive || !application.Worker.IsApplicator)
@@ -264,7 +274,7 @@ public sealed class PesticideApplicationsController : ControllerBase
         }
         else if (string.IsNullOrWhiteSpace(application.Worker.CertificationNumber) ||
                  !application.Worker.CertificationExpiryDate.HasValue ||
-                 application.Worker.CertificationExpiryDate.Value.Date < application.ApplicationDateUtc.Date)
+                 application.Worker.CertificationExpiryDate.Value.Date < application.TreatmentDateUtc.Date)
         {
             checks.Add(new SafetyCheckItem
             {
@@ -327,45 +337,41 @@ public sealed class PesticideApplicationsController : ControllerBase
                 }
             }
 
-            if (product.MaxApplicationRate.HasValue)
-            {
-                var unitMatches =
-                    string.IsNullOrWhiteSpace(product.MaxApplicationRateUnit) ||
-                    string.Equals(
-                        product.MaxApplicationRateUnit.Trim(),
-                        line.RateUnit.Trim(),
-                        StringComparison.OrdinalIgnoreCase);
+            // The product's registered rate (Rate is required since Part 2).
+            var unitMatches = string.Equals(
+                product.RateUnit.Trim(),
+                line.RateUnit.Trim(),
+                StringComparison.OrdinalIgnoreCase);
 
-                if (!unitMatches)
+            if (!unitMatches)
+            {
+                checks.Add(new SafetyCheckItem
                 {
-                    checks.Add(new SafetyCheckItem
-                    {
-                        Code = "product.max-rate",
-                        Severity = "Warning",
-                        Title = $"{product.Name} rate unit",
-                        Message = $"Applied rate uses '{line.RateUnit}' while label maximum is {product.MaxApplicationRate.Value} {product.MaxApplicationRateUnit}. Verify unit conversion."
-                    });
-                }
-                else if (line.ApplicationRate > product.MaxApplicationRate.Value)
+                    Code = "product.max-rate",
+                    Severity = "Warning",
+                    Title = $"{product.Name} rate unit",
+                    Message = $"Applied rate uses '{line.RateUnit}' while the registered rate is {product.Rate} {product.RateUnit}. Verify unit conversion."
+                });
+            }
+            else if (line.ApplicationRate > product.Rate)
+            {
+                checks.Add(new SafetyCheckItem
                 {
-                    checks.Add(new SafetyCheckItem
-                    {
-                        Code = "product.max-rate",
-                        Severity = "Violation",
-                        Title = $"{product.Name} maximum rate",
-                        Message = $"Applied rate ({line.ApplicationRate} {line.RateUnit}) exceeds label maximum ({product.MaxApplicationRate.Value} {product.MaxApplicationRateUnit ?? line.RateUnit})."
-                    });
-                }
-                else
+                    Code = "product.max-rate",
+                    Severity = "Violation",
+                    Title = $"{product.Name} registered rate",
+                    Message = $"Applied rate ({line.ApplicationRate} {line.RateUnit}) exceeds the registered rate ({product.Rate} {product.RateUnit})."
+                });
+            }
+            else
+            {
+                checks.Add(new SafetyCheckItem
                 {
-                    checks.Add(new SafetyCheckItem
-                    {
-                        Code = "product.max-rate",
-                        Severity = "Pass",
-                        Title = $"{product.Name} maximum rate",
-                        Message = $"Applied rate ({line.ApplicationRate} {line.RateUnit}) is within label maximum ({product.MaxApplicationRate.Value} {product.MaxApplicationRateUnit ?? line.RateUnit})."
-                    });
-                }
+                    Code = "product.max-rate",
+                    Severity = "Pass",
+                    Title = $"{product.Name} registered rate",
+                    Message = $"Applied rate ({line.ApplicationRate} {line.RateUnit}) is within the registered rate ({product.Rate} {product.RateUnit})."
+                });
             }
 
             if (product.MaxWindSpeedMetersPerSecond.HasValue)
@@ -458,7 +464,7 @@ public sealed class PesticideApplicationsController : ControllerBase
         DateTimeOffset? reEntryAllowedAtUtc = maxReiHours.HasValue
             ? new DateTimeOffset(
                 DateTime.SpecifyKind(
-                    application.ApplicationDateUtc.AddHours(maxReiHours.Value),
+                    application.TreatmentDateUtc.AddHours(maxReiHours.Value),
                     DateTimeKind.Utc))
             : null;
 
@@ -467,7 +473,7 @@ public sealed class PesticideApplicationsController : ControllerBase
             : null;
 
         if (earliestSafeHarvestDate.HasValue &&
-            application.FieldCrop.ExpectedHarvestDate.HasValue &&
+            application.FieldCrop?.ExpectedHarvestDate.HasValue == true &&
             application.FieldCrop.ExpectedHarvestDate.Value < earliestSafeHarvestDate.Value)
         {
             checks.Add(new SafetyCheckItem
@@ -520,14 +526,27 @@ public sealed class PesticideApplicationsController : ControllerBase
 
         var validationError = await ValidateApplicationAsync(
             farmId,
-            request.FieldId,
-            request.FieldCropId,
-            request.WorkerId,
-            request.ApplicationDateUtc,
-            request.AreaTreatedHectares,
-            request.WeatherRecordId,
-            request.WeatherCondition,
-            request.Products,
+            new ApplicationValidationInput(
+                request.FieldId,
+                request.PlotId,
+                null,
+                request.WorkerId,
+                request.TreatmentDateUtc,
+                request.StartTime,
+                request.EndTime,
+                request.RealHarvestDate,
+                null,
+                request.WeatherCondition,
+                null,
+                new List<ApplicationProductInput>
+                {
+                    new(
+                        request.ProductId,
+                        string.Empty,
+                        request.Volume,
+                        request.ApplicationRate,
+                        request.RateUnit)
+                }),
             cancellationToken);
 
         if (validationError is not null)
@@ -538,38 +557,66 @@ public sealed class PesticideApplicationsController : ControllerBase
             });
         }
 
+        // The plot is validated above; load it for the area snapshot and
+        // the best-effort crop-assignment link.
+        var plot = await _db.Plots
+            .AsNoTracking()
+            .FirstAsync(
+                p => p.Id == request.PlotId,
+                cancellationToken);
+
+        var fieldCropId = await DeriveFieldCropIdAsync(
+            farmId,
+            request.FieldId,
+            plot.CropId,
+            cancellationToken);
+
+        var treatmentDate = DateOnly.FromDateTime(request.TreatmentDateUtc);
+        var plotAreaHectares = PlotAreaUnits.ToHectares(plot.AreaValue, plot.AreaUnit);
+
         var application = new PesticideApplication
         {
             Id = Guid.NewGuid(),
             FarmId = farmId,
             FieldId = request.FieldId,
-            FieldCropId = request.FieldCropId,
+            FieldCropId = fieldCropId,
+            PlotId = request.PlotId,
             WorkerId = request.WorkerId,
-            ApplicationDateUtc = request.ApplicationDateUtc,
+            TreatmentDateUtc = request.TreatmentDateUtc,
+            StartTime = request.StartTime,
+            EndTime = request.EndTime,
             TargetPest = request.TargetPest.Trim(),
-            ApplicationMethod = request.ApplicationMethod.Trim(),
-            Equipment = Normalize(request.Equipment),
-            AreaTreatedHectares = request.AreaTreatedHectares,
-            WeatherRecordId = request.WeatherRecordId,
+            ActiveIngredient = request.ActiveIngredient.Trim(),
+            HectareDosage = request.HectareDosage,
+            Volume = request.Volume,
+            HarvestIntervalDays = request.HarvestIntervalDays,
+            PermittedHarvestDate = treatmentDate.AddDays(request.HarvestIntervalDays),
+            RealHarvestDate = request.RealHarvestDate,
+            SafetyInstruction = request.SafetyInstruction.Trim(),
+            AuthorizerName = request.AuthorizerName.Trim(),
+            PlotAreaHectares = plotAreaHectares,
+            ApplicationMethod = string.Empty,
+            Equipment = null,
+            AreaTreatedHectares = plotAreaHectares,
+            WeatherRecordId = null,
             WeatherCondition = Normalize(request.WeatherCondition),
-            Notes = Normalize(request.Notes),
+            Notes = null,
             Status = PesticideApplicationStatus.Draft,
             CreatedByUserId = userId,
             CreatedAtUtc = DateTime.UtcNow
         };
 
-        foreach (var productRequest in request.Products)
+        // Single product line, no batch and no inventory transaction:
+        // new applications no longer deduct stock.
+        application.Products.Add(new PesticideApplicationProduct
         {
-            application.Products.Add(new PesticideApplicationProduct
-            {
-                Id = Guid.NewGuid(),
-                ProductId = productRequest.ProductId,
-                BatchNumber = productRequest.BatchNumber.Trim(),
-                QuantityUsed = productRequest.QuantityUsed,
-                ApplicationRate = productRequest.ApplicationRate,
-                RateUnit = productRequest.RateUnit.Trim()
-            });
-        }
+            Id = Guid.NewGuid(),
+            ProductId = request.ProductId,
+            BatchNumber = string.Empty,
+            QuantityUsed = request.Volume,
+            ApplicationRate = request.ApplicationRate,
+            RateUnit = request.RateUnit.Trim()
+        });
 
         _db.PesticideApplications.Add(application);
 
@@ -652,14 +699,27 @@ public sealed class PesticideApplicationsController : ControllerBase
 
         var validationError = await ValidateApplicationAsync(
             farmId,
-            request.FieldId,
-            request.FieldCropId,
-            request.WorkerId,
-            request.ApplicationDateUtc,
-            request.AreaTreatedHectares,
-            request.WeatherRecordId,
-            request.WeatherCondition,
-            request.Products,
+            new ApplicationValidationInput(
+                request.FieldId,
+                request.PlotId,
+                null,
+                request.WorkerId,
+                request.TreatmentDateUtc,
+                request.StartTime,
+                request.EndTime,
+                request.RealHarvestDate,
+                null,
+                request.WeatherCondition,
+                null,
+                new List<ApplicationProductInput>
+                {
+                    new(
+                        request.ProductId,
+                        string.Empty,
+                        request.Volume,
+                        request.ApplicationRate,
+                        request.RateUnit)
+                }),
             cancellationToken);
 
         if (validationError is not null)
@@ -670,18 +730,45 @@ public sealed class PesticideApplicationsController : ControllerBase
             });
         }
 
+        var plot = await _db.Plots
+            .AsNoTracking()
+            .FirstAsync(
+                p => p.Id == request.PlotId,
+                cancellationToken);
+
+        var fieldCropId = await DeriveFieldCropIdAsync(
+            farmId,
+            request.FieldId,
+            plot.CropId,
+            cancellationToken);
+
+        var treatmentDate = DateOnly.FromDateTime(request.TreatmentDateUtc);
+        var plotAreaHectares = PlotAreaUnits.ToHectares(plot.AreaValue, plot.AreaUnit);
+
         // Update the application details.
         application.FieldId = request.FieldId;
-        application.FieldCropId = request.FieldCropId;
+        application.FieldCropId = fieldCropId;
+        application.PlotId = request.PlotId;
         application.WorkerId = request.WorkerId;
-        application.ApplicationDateUtc = request.ApplicationDateUtc;
+        application.TreatmentDateUtc = request.TreatmentDateUtc;
+        application.StartTime = request.StartTime;
+        application.EndTime = request.EndTime;
         application.TargetPest = request.TargetPest.Trim();
-        application.ApplicationMethod = request.ApplicationMethod.Trim();
-        application.Equipment = Normalize(request.Equipment);
-        application.AreaTreatedHectares = request.AreaTreatedHectares;
-        application.WeatherRecordId = request.WeatherRecordId;
+        application.ActiveIngredient = request.ActiveIngredient.Trim();
+        application.HectareDosage = request.HectareDosage;
+        application.Volume = request.Volume;
+        application.HarvestIntervalDays = request.HarvestIntervalDays;
+        application.PermittedHarvestDate = treatmentDate.AddDays(request.HarvestIntervalDays);
+        application.RealHarvestDate = request.RealHarvestDate;
+        application.SafetyInstruction = request.SafetyInstruction.Trim();
+        application.AuthorizerName = request.AuthorizerName.Trim();
+        application.PlotAreaHectares = plotAreaHectares;
+        application.ApplicationMethod = string.Empty;
+        application.Equipment = null;
+        application.AreaTreatedHectares = plotAreaHectares;
+        application.WeatherRecordId = null;
         application.WeatherCondition = Normalize(request.WeatherCondition);
-        application.Notes = Normalize(request.Notes);
+        application.Notes = null;
 
         // Delete existing draft product lines directly in the database.
         // The inventory-link check above protects inventory history.
@@ -689,22 +776,18 @@ public sealed class PesticideApplicationsController : ControllerBase
             .Where(p => p.PesticideApplicationId == application.Id)
             .ExecuteDeleteAsync(cancellationToken);
 
-        // Insert replacement product lines.
-        var replacementProducts = request.Products
-            .Select(productRequest => new PesticideApplicationProduct
+        // Insert the single replacement product line (no batch, no stock deduction).
+        _db.PesticideApplicationProducts.Add(
+            new PesticideApplicationProduct
             {
                 Id = Guid.NewGuid(),
                 PesticideApplicationId = application.Id,
-                ProductId = productRequest.ProductId,
-                BatchNumber = productRequest.BatchNumber.Trim(),
-                QuantityUsed = productRequest.QuantityUsed,
-                ApplicationRate = productRequest.ApplicationRate,
-                RateUnit = productRequest.RateUnit.Trim()
-            })
-            .ToList();
-
-        _db.PesticideApplicationProducts.AddRange(
-            replacementProducts);
+                ProductId = request.ProductId,
+                BatchNumber = string.Empty,
+                QuantityUsed = request.Volume,
+                ApplicationRate = request.ApplicationRate,
+                RateUnit = request.RateUnit.Trim()
+            });
 
         // Save the application and replacement lines.
         await _db.SaveChangesAsync(cancellationToken);
@@ -734,6 +817,8 @@ public sealed class PesticideApplicationsController : ControllerBase
             .Include(a => a.Field)
             .Include(a => a.FieldCrop)
                 .ThenInclude(fc => fc.Crop)
+            .Include(a => a.Plot)
+                .ThenInclude(p => p.Crop)
             .Include(a => a.Worker)
             .Include(a => a.WeatherRecord)
             .Include(a => a.CreatedByUser)
@@ -780,6 +865,8 @@ public sealed class PesticideApplicationsController : ControllerBase
             .Include(a => a.Field)
             .Include(a => a.FieldCrop)
                 .ThenInclude(fc => fc.Crop)
+            .Include(a => a.Plot)
+                .ThenInclude(p => p.Crop)
             .Include(a => a.Worker)
             .Include(a => a.Products)
                 .ThenInclude(p => p.Product)
@@ -823,21 +910,24 @@ public sealed class PesticideApplicationsController : ControllerBase
         // Revalidate the application before consuming inventory.
         var validationError = await ValidateApplicationAsync(
             farmId,
-            application.FieldId,
-            application.FieldCropId,
-            application.WorkerId,
-            application.ApplicationDateUtc,
-            application.AreaTreatedHectares,
-            application.WeatherRecordId,
-            application.WeatherCondition,
-            application.Products.Select(p => new ApplicationProductRequest
-            {
-                ProductId = p.ProductId,
-                BatchNumber = p.BatchNumber,
-                QuantityUsed = p.QuantityUsed,
-                ApplicationRate = p.ApplicationRate,
-                RateUnit = p.RateUnit
-            }).ToList(),
+            new ApplicationValidationInput(
+                application.FieldId,
+                application.PlotId,
+                application.FieldCropId,
+                application.WorkerId,
+                application.TreatmentDateUtc,
+                application.StartTime,
+                application.EndTime,
+                application.RealHarvestDate,
+                application.AreaTreatedHectares,
+                application.WeatherCondition,
+                application.WeatherRecordId,
+                application.Products.Select(p => new ApplicationProductInput(
+                    p.ProductId,
+                    p.BatchNumber,
+                    p.QuantityUsed,
+                    p.ApplicationRate,
+                    p.RateUnit)).ToList()),
             cancellationToken);
 
         if (validationError is not null)
@@ -850,6 +940,10 @@ public sealed class PesticideApplicationsController : ControllerBase
 
         foreach (var productLine in application.Products)
         {
+            // New-style applications carry no batch: no stock is deducted.
+            if (string.IsNullOrWhiteSpace(productLine.BatchNumber))
+                continue;
+
             var batchNumber = productLine.BatchNumber.Trim();
 
             // Read the complete ledger for this exact farm/product/batch.
@@ -886,7 +980,7 @@ public sealed class PesticideApplicationsController : ControllerBase
 
             var batchExpiry = expiryDates[0];
             if (batchExpiry.HasValue &&
-                batchExpiry.Value < DateOnly.FromDateTime(application.ApplicationDateUtc))
+                batchExpiry.Value < DateOnly.FromDateTime(application.TreatmentDateUtc))
             {
                 return Conflict(new
                 {
@@ -971,34 +1065,74 @@ public sealed class PesticideApplicationsController : ControllerBase
 
 
 
-    private async Task<string?> ValidateApplicationAsync(
+    // Best-effort link from a plot's crop to a crop assignment on the same
+    // field, so legacy crop-based views keep working. Returns null when
+    // the crop was only ever recorded on the plot.
+    private async Task<Guid?> DeriveFieldCropIdAsync(
         Guid farmId,
         Guid fieldId,
-        Guid fieldCropId,
-        Guid workerId,
-        DateTime applicationDateUtc,
-        decimal areaTreatedHectares,
-        Guid? weatherRecordId,
-        string? weatherCondition,
-        List<ApplicationProductRequest>? products,
+        Guid cropId,
+        CancellationToken cancellationToken)
+    {
+        return await _db.FieldCrops
+            .AsNoTracking()
+            .Where(fc =>
+                fc.FarmId == farmId &&
+                fc.FieldId == fieldId &&
+                fc.CropId == cropId)
+            .OrderByDescending(fc => fc.Status == FieldCropStatus.Planted)
+            .ThenByDescending(fc => fc.PlantingDate)
+            .Select(fc => (Guid?)fc.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private sealed record ApplicationValidationInput(
+        Guid FieldId,
+        Guid? PlotId,
+        Guid? FieldCropId,
+        Guid WorkerId,
+        DateTime TreatmentDateUtc,
+        TimeOnly? StartTime,
+        TimeOnly? EndTime,
+        DateOnly? RealHarvestDate,
+        decimal? AreaTreatedHectares,
+        string? WeatherCondition,
+        Guid? WeatherRecordId,
+        List<ApplicationProductInput> Products);
+
+    private sealed record ApplicationProductInput(
+        Guid ProductId,
+        string BatchNumber,
+        decimal QuantityUsed,
+        decimal ApplicationRate,
+        string RateUnit);
+
+    private async Task<string?> ValidateApplicationAsync(
+        Guid farmId,
+        ApplicationValidationInput input,
         CancellationToken cancellationToken)
     {
         if (farmId == Guid.Empty ||
-            fieldId == Guid.Empty ||
-            fieldCropId == Guid.Empty ||
-            workerId == Guid.Empty)
+            input.FieldId == Guid.Empty ||
+            input.WorkerId == Guid.Empty)
         {
-            return "Farm, field, crop assignment, and worker are required.";
+            return "Farm, field, and worker are required.";
         }
 
-        if (products is null || products.Count == 0)
+        if (input.TreatmentDateUtc == default)
+            return "A valid treatment date is required.";
+
+        if (!input.PlotId.HasValue && !input.FieldCropId.HasValue)
+            return "A plot or a crop assignment is required.";
+
+        if (input.Products is null || input.Products.Count == 0)
             return "At least one pesticide product is required.";
 
-        if (applicationDateUtc == default)
-            return "A valid application date is required.";
+        var treatmentDate = DateOnly.FromDateTime(input.TreatmentDateUtc);
 
-        if (areaTreatedHectares <= 0)
-            return "Treated area must be greater than zero.";
+        if (input.RealHarvestDate.HasValue &&
+            input.RealHarvestDate.Value < treatmentDate)
+            return "Real harvest date cannot be before the treatment date.";
 
         // 1. Validate farm.
         var farmExists = await _db.Farms.AnyAsync(
@@ -1012,7 +1146,7 @@ public sealed class PesticideApplicationsController : ControllerBase
         var field = await _db.Fields
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                f => f.Id == fieldId &&
+                f => f.Id == input.FieldId &&
                      f.FarmId == farmId &&
                      f.IsActive,
                 cancellationToken);
@@ -1020,50 +1154,75 @@ public sealed class PesticideApplicationsController : ControllerBase
         if (field is null)
             return "The selected field does not exist, is inactive, or does not belong to this farm.";
 
-        if (field.AreaHectares.HasValue &&
-            areaTreatedHectares > field.AreaHectares.Value)
+        // 3. New-style applications validate the plot; legacy ones validate
+        // the planted crop assignment.
+        if (input.PlotId.HasValue)
         {
-            return "Treated area cannot exceed the field area.";
+            var plot = await _db.Plots
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    p => p.Id == input.PlotId.Value &&
+                         p.FarmId == farmId &&
+                         p.FieldId == input.FieldId &&
+                         p.IsActive,
+                    cancellationToken);
+
+            if (plot is null)
+                return "The selected plot does not exist, is inactive, or does not belong to this field.";
+
+            if (!input.StartTime.HasValue || !input.EndTime.HasValue)
+                return "Start time and end time are required.";
+
+            if (input.StartTime.Value >= input.EndTime.Value)
+                return "Start time must be earlier than end time.";
         }
-
-        // 3. Validate crop assignment.
-        var fieldCrop = await _db.FieldCrops
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                fc => fc.Id == fieldCropId &&
-                      fc.FarmId == farmId &&
-                      fc.FieldId == fieldId &&
-                      fc.Status == FieldCropStatus.Planted,
-                cancellationToken);
-
-        if (fieldCrop is null)
+        else
         {
-            return "The selected crop assignment is not currently planted on this field.";
-        }
+            var fieldCrop = await _db.FieldCrops
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    fc => fc.Id == input.FieldCropId!.Value &&
+                          fc.FarmId == farmId &&
+                          fc.FieldId == input.FieldId &&
+                          fc.Status == FieldCropStatus.Planted,
+                    cancellationToken);
 
-        var applicationDate = DateOnly.FromDateTime(
-            applicationDateUtc);
+            if (fieldCrop is null)
+            {
+                return "The selected crop assignment is not currently planted on this field.";
+            }
 
-        if (applicationDate < fieldCrop.PlantingDate)
-            return "Application date cannot be before the crop planting date.";
+            if (treatmentDate < fieldCrop.PlantingDate)
+                return "Treatment date cannot be before the crop planting date.";
 
-        if (fieldCrop.ActualHarvestDate.HasValue &&
-            applicationDate > fieldCrop.ActualHarvestDate.Value)
-        {
-            return "Application date cannot be after the actual harvest date.";
-        }
+            if (fieldCrop.ActualHarvestDate.HasValue &&
+                treatmentDate > fieldCrop.ActualHarvestDate.Value)
+            {
+                return "Treatment date cannot be after the actual harvest date.";
+            }
 
-        if (fieldCrop.AreaHectares.HasValue &&
-            areaTreatedHectares > fieldCrop.AreaHectares.Value)
-        {
-            return "Treated area cannot exceed the crop assignment area.";
+            if (!input.AreaTreatedHectares.HasValue ||
+                input.AreaTreatedHectares.Value <= 0)
+                return "Treated area must be greater than zero.";
+
+            if (field.AreaHectares.HasValue &&
+                input.AreaTreatedHectares.Value > field.AreaHectares.Value)
+            {
+                return "Treated area cannot exceed the field area.";
+            }
+
+            if (fieldCrop.AreaHectares.HasValue &&
+                input.AreaTreatedHectares.Value > fieldCrop.AreaHectares.Value)
+            {
+                return "Treated area cannot exceed the crop assignment area.";
+            }
         }
 
         // 4. Validate worker and applicator qualification.
         var worker = await _db.Workers
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                w => w.Id == workerId &&
+                w => w.Id == input.WorkerId &&
                      w.FarmId == farmId &&
                      w.IsActive,
                 cancellationToken);
@@ -1078,20 +1237,20 @@ public sealed class PesticideApplicationsController : ControllerBase
             return "The selected applicator does not have a certification number recorded.";
 
         if (!worker.CertificationExpiryDate.HasValue ||
-            worker.CertificationExpiryDate.Value.Date < applicationDateUtc.Date)
+            worker.CertificationExpiryDate.Value.Date < input.TreatmentDateUtc.Date)
         {
-            return "The selected applicator's certification is expired or missing for the application date.";
+            return "The selected applicator's certification is expired or missing for the treatment date.";
         }
 
-        // 5. Validate optional weather record.
+        // 5. Validate optional weather record (legacy only).
         WeatherRecord? weather = null;
 
-        if (weatherRecordId.HasValue)
+        if (input.WeatherRecordId.HasValue)
         {
             weather = await _db.WeatherRecords
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
-                    w => w.Id == weatherRecordId.Value &&
+                    w => w.Id == input.WeatherRecordId.Value &&
                          w.FarmId == farmId,
                     cancellationToken);
 
@@ -1099,21 +1258,21 @@ public sealed class PesticideApplicationsController : ControllerBase
                 return "The selected weather record does not belong to this farm or does not exist.";
 
             if (weather.FieldId.HasValue &&
-                weather.FieldId.Value != fieldId)
+                weather.FieldId.Value != input.FieldId)
             {
                 return "The selected weather record belongs to a different field.";
             }
         }
 
         // 5b. Validate the recorded weather condition, when one is given.
-        if (weatherCondition is not null &&
-            !WeatherConditions.IsValid(weatherCondition))
-        {{
+        if (input.WeatherCondition is not null &&
+            !WeatherConditions.IsValid(input.WeatherCondition))
+        {
             return "The selected weather condition is not valid.";
-        }}
+        }
 
-        // 6. Validate product lines and authoritative label safety restrictions.
-        var productIds = products
+        // 6. Validate products.
+        var productIds = input.Products
             .Select(p => p.ProductId)
             .Distinct()
             .ToList();
@@ -1131,65 +1290,94 @@ public sealed class PesticideApplicationsController : ControllerBase
             return "One or more selected products do not exist or are inactive.";
         }
 
-        // Prevent duplicate product + batch lines in one application.
-        var productBatchKeys = new HashSet<string>(
-            StringComparer.OrdinalIgnoreCase);
-
-        foreach (var product in products)
+        if (input.PlotId.HasValue)
         {
-            if (string.IsNullOrWhiteSpace(product.BatchNumber))
-                return "Every product line must have a batch number.";
+            // New-style: exactly one product, no batch.
+            if (input.Products.Count != 1)
+                return "An application must contain exactly one product.";
 
-            if (product.QuantityUsed <= 0)
-                return "Product quantity used must be greater than zero.";
+            var line = input.Products[0];
 
-            if (product.ApplicationRate <= 0)
+            if (line.QuantityUsed <= 0)
+                return "Volume must be greater than zero.";
+
+            if (line.ApplicationRate <= 0)
                 return "Application rate must be greater than zero.";
 
-            if (string.IsNullOrWhiteSpace(product.RateUnit))
-                return "Every product line must specify an application rate unit.";
+            if (!ProductRateUnits.IsValid(line.RateUnit))
+                return "Rate unit must be L/ha or Kg/ha.";
 
-            var key = $"{product.ProductId:N}|{product.BatchNumber.Trim()}";
-
-            if (!productBatchKeys.Add(key))
-            {
-                return "The same product and batch cannot appear more than once in an application.";
-            }
-
-            var catalogProduct = activeProducts[product.ProductId];
+            var catalogProduct = activeProducts[line.ProductId];
 
             if (catalogProduct.RegistrationExpiryDate.HasValue &&
-                catalogProduct.RegistrationExpiryDate.Value < applicationDate)
+                catalogProduct.RegistrationExpiryDate.Value < treatmentDate)
             {
                 return $"Product '{catalogProduct.Name}' registration expired on {catalogProduct.RegistrationExpiryDate.Value:yyyy-MM-dd}.";
             }
 
-            if (catalogProduct.MaxApplicationRate.HasValue)
+            if (line.ApplicationRate > catalogProduct.Rate)
             {
-                var unitMatches =
-                    string.IsNullOrWhiteSpace(catalogProduct.MaxApplicationRateUnit) ||
-                    string.Equals(
-                        catalogProduct.MaxApplicationRateUnit.Trim(),
-                        product.RateUnit.Trim(),
-                        StringComparison.OrdinalIgnoreCase);
+                return $"Application rate for '{catalogProduct.Name}' ({line.ApplicationRate} {line.RateUnit}) exceeds the registered rate ({catalogProduct.Rate} {catalogProduct.RateUnit}).";
+            }
+        }
+        else
+        {
+            // Legacy: per-line batch / quantity / rate checks.
+            var productBatchKeys = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var product in input.Products)
+            {
+                if (string.IsNullOrWhiteSpace(product.BatchNumber))
+                    return "Every product line must have a batch number.";
+
+                if (product.QuantityUsed <= 0)
+                    return "Product quantity used must be greater than zero.";
+
+                if (product.ApplicationRate <= 0)
+                    return "Application rate must be greater than zero.";
+
+                if (string.IsNullOrWhiteSpace(product.RateUnit))
+                    return "Every product line must specify an application rate unit.";
+
+                var key = $"{product.ProductId:N}|{product.BatchNumber.Trim()}";
+
+                if (!productBatchKeys.Add(key))
+                {
+                    return "The same product and batch cannot appear more than once in an application.";
+                }
+
+                var catalogProduct = activeProducts[product.ProductId];
+
+                if (catalogProduct.RegistrationExpiryDate.HasValue &&
+                    catalogProduct.RegistrationExpiryDate.Value < treatmentDate)
+                {
+                    return $"Product '{catalogProduct.Name}' registration expired on {catalogProduct.RegistrationExpiryDate.Value:yyyy-MM-dd}.";
+                }
+
+                var unitMatches = string.Equals(
+                    catalogProduct.RateUnit.Trim(),
+                    product.RateUnit.Trim(),
+                    StringComparison.OrdinalIgnoreCase);
 
                 if (unitMatches &&
-                    product.ApplicationRate > catalogProduct.MaxApplicationRate.Value)
+                    product.ApplicationRate > catalogProduct.Rate)
                 {
-                    return $"Application rate for '{catalogProduct.Name}' ({product.ApplicationRate} {product.RateUnit}) exceeds the label maximum ({catalogProduct.MaxApplicationRate.Value} {catalogProduct.MaxApplicationRateUnit ?? product.RateUnit}).";
+                    return $"Application rate for '{catalogProduct.Name}' ({product.ApplicationRate} {product.RateUnit}) exceeds the registered rate ({catalogProduct.Rate} {catalogProduct.RateUnit}).";
                 }
-            }
 
-            if (weather?.WindSpeedMetersPerSecond is decimal windSpeed &&
-                catalogProduct.MaxWindSpeedMetersPerSecond.HasValue &&
-                windSpeed > catalogProduct.MaxWindSpeedMetersPerSecond.Value)
-            {
-                return $"Recorded wind speed ({windSpeed} m/s) exceeds the label maximum for '{catalogProduct.Name}' ({catalogProduct.MaxWindSpeedMetersPerSecond.Value} m/s).";
+                if (weather?.WindSpeedMetersPerSecond is decimal windSpeed &&
+                    catalogProduct.MaxWindSpeedMetersPerSecond.HasValue &&
+                    windSpeed > catalogProduct.MaxWindSpeedMetersPerSecond.Value)
+                {
+                    return $"Recorded wind speed ({windSpeed} m/s) exceeds the label maximum for '{catalogProduct.Name}' ({catalogProduct.MaxWindSpeedMetersPerSecond.Value} m/s).";
+                }
             }
         }
 
         return null;
     }
+
 
     private static PesticideApplicationResponse MapToResponse(
         PesticideApplication application)
@@ -1201,11 +1389,29 @@ public sealed class PesticideApplicationsController : ControllerBase
             FieldId = application.FieldId,
             FieldName = application.Field.Name,
             FieldCropId = application.FieldCropId,
-            CropName = application.FieldCrop.Crop.Name,
+            CropName = application.FieldCrop != null
+                ? application.FieldCrop.Crop.Name
+                : application.Plot != null
+                    ? application.Plot.Crop.Name
+                    : string.Empty,
+            PlotId = application.PlotId,
+            PlotNumber = application.Plot?.PlotNumber,
+            PlotName = application.Plot?.Name,
+            PlotAreaHectares = application.PlotAreaHectares,
             WorkerId = application.WorkerId,
             WorkerName = application.Worker.FullName,
-            ApplicationDateUtc = application.ApplicationDateUtc,
+            TreatmentDateUtc = application.TreatmentDateUtc,
+            StartTime = application.StartTime,
+            EndTime = application.EndTime,
             TargetPest = application.TargetPest,
+            ActiveIngredient = application.ActiveIngredient,
+            HectareDosage = application.HectareDosage,
+            Volume = application.Volume,
+            HarvestIntervalDays = application.HarvestIntervalDays,
+            PermittedHarvestDate = application.PermittedHarvestDate,
+            RealHarvestDate = application.RealHarvestDate,
+            SafetyInstruction = application.SafetyInstruction,
+            AuthorizerName = application.AuthorizerName,
             ApplicationMethod = application.ApplicationMethod,
             Equipment = application.Equipment,
             AreaTreatedHectares = application.AreaTreatedHectares,

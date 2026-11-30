@@ -328,7 +328,7 @@ export function DashboardPage() {
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
                           {item.targetPest} · {item.workerName} ·{' '}
-                          {new Date(item.applicationDateUtc).toLocaleDateString()}
+                          {new Date(item.treatmentDateUtc).toLocaleDateString()}
                         </Typography>
                       </Box>
                       <Button

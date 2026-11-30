@@ -117,10 +117,14 @@ public sealed class ComplianceController : ControllerBase
                 a.Id,
                 a.FieldId,
                 FieldName = a.Field.Name,
-                CropName = a.FieldCrop.Crop.Name,
-                CropStatus = a.FieldCrop.Status,
+                CropName = a.FieldCrop != null
+                    ? a.FieldCrop.Crop.Name
+                    : a.Plot != null
+                        ? a.Plot.Crop.Name
+                        : string.Empty,
+                CropStatus = (FieldCropStatus?)a.FieldCrop.Status,
                 ExpectedHarvestDate = a.FieldCrop.ExpectedHarvestDate,
-                a.ApplicationDateUtc,
+                a.TreatmentDateUtc,
                 Products = a.Products.Select(p => new
                 {
                     p.Product.Name,
@@ -144,7 +148,7 @@ public sealed class ComplianceController : ControllerBase
             if (reiHours > 0)
             {
                 var allowedAt = DateTime.SpecifyKind(
-                    app.ApplicationDateUtc.AddHours(reiHours),
+                    app.TreatmentDateUtc.AddHours(reiHours),
                     DateTimeKind.Utc);
                 if (allowedAt > nowUtc)
                 {
@@ -154,7 +158,7 @@ public sealed class ComplianceController : ControllerBase
                         FieldId = app.FieldId,
                         FieldName = app.FieldName,
                         CropName = app.CropName,
-                        ApplicationDateUtc = ToUtcOffset(app.ApplicationDateUtc),
+                        TreatmentDateUtc = ToUtcOffset(app.TreatmentDateUtc),
                         ReEntryIntervalHours = reiHours,
                         ReEntryAllowedAtUtc = new DateTimeOffset(allowedAt),
                         Products = app.Products
@@ -176,7 +180,7 @@ public sealed class ComplianceController : ControllerBase
 
                 if (phiDays > 0)
                 {
-                    var appDate = DateOnly.FromDateTime(app.ApplicationDateUtc);
+                    var appDate = DateOnly.FromDateTime(app.TreatmentDateUtc);
                     var earliestHarvest = appDate.AddDays(phiDays);
                     if (earliestHarvest > today)
                     {

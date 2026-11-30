@@ -172,10 +172,14 @@ public sealed class FarmNotificationService : IFarmNotificationService
             {
                 a.Id,
                 FieldName = a.Field.Name,
-                CropName = a.FieldCrop.Crop.Name,
-                CropStatus = a.FieldCrop.Status,
+                CropName = a.FieldCrop != null
+                    ? a.FieldCrop.Crop.Name
+                    : a.Plot != null
+                        ? a.Plot.Crop.Name
+                        : string.Empty,
+                CropStatus = (FieldCropStatus?)a.FieldCrop.Status,
                 a.FieldCrop.ExpectedHarvestDate,
-                a.ApplicationDateUtc,
+                a.TreatmentDateUtc,
                 Products = a.Products.Select(p => new
                 {
                     p.Product.ReEntryIntervalHours,
@@ -195,7 +199,7 @@ public sealed class FarmNotificationService : IFarmNotificationService
             if (maxReiHours > 0)
             {
                 var allowedAt = DateTime.SpecifyKind(
-                    app.ApplicationDateUtc.AddHours(maxReiHours),
+                    app.TreatmentDateUtc.AddHours(maxReiHours),
                     DateTimeKind.Utc);
                 if (allowedAt > nowUtc)
                 {
@@ -219,7 +223,7 @@ public sealed class FarmNotificationService : IFarmNotificationService
                 maxPhiDays > 0 &&
                 app.ExpectedHarvestDate.HasValue)
             {
-                var earliestHarvest = DateOnly.FromDateTime(app.ApplicationDateUtc).AddDays(maxPhiDays);
+                var earliestHarvest = DateOnly.FromDateTime(app.TreatmentDateUtc).AddDays(maxPhiDays);
                 if (earliestHarvest > today && app.ExpectedHarvestDate.Value < earliestHarvest)
                 {
                     desired.Add(new DesiredAlert(

@@ -215,7 +215,7 @@ export function ApplicationHistoryPage() {
             </TextField>
             <TextField
               select
-              label="Applicator"
+              label="Operator"
               value={workerId}
               onChange={(event) => {
                 setWorkerId(event.target.value)
@@ -223,7 +223,7 @@ export function ApplicationHistoryPage() {
               }}
               disabled={!workersQuery.data?.length}
             >
-              <MenuItem value="">All applicators</MenuItem>
+              <MenuItem value="">All operators</MenuItem>
               {(workersQuery.data ?? []).map((worker) => (
                 <MenuItem key={worker.id} value={worker.id}>
                   {worker.fullName}
@@ -287,7 +287,7 @@ export function ApplicationHistoryPage() {
                   <TableRow>
                     <TableCell>Date</TableCell>
                     <TableCell>Field / crop</TableCell>
-                    <TableCell>Target / applicator</TableCell>
+                    <TableCell>Target / operator</TableCell>
                     <TableCell>Products</TableCell>
                     <TableCell>Traceability</TableCell>
                     <TableCell>Status</TableCell>
@@ -297,7 +297,7 @@ export function ApplicationHistoryPage() {
                 <TableBody>
                   {historyQuery.data.items.map((item) => (
                     <TableRow key={item.id} hover>
-                      <TableCell>{new Date(item.applicationDateUtc).toLocaleString()}</TableCell>
+                      <TableCell>{new Date(item.treatmentDateUtc).toLocaleString()}</TableCell>
                       <TableCell>
                         <Typography variant="body2" sx={{ fontWeight: 700 }}>
                           {item.fieldName}

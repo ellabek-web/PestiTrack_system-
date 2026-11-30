@@ -629,20 +629,19 @@ public class AppDbContext
             entity.Property(product => product.SignalWord)
                 .HasMaxLength(50);
 
-            entity.Property(product => product.MaxApplicationRate)
-                .HasPrecision(18, 4);
+            entity.Property(product => product.Rate)
+                .HasPrecision(18, 4)
+                .IsRequired();
 
-            entity.Property(product => product.MaxApplicationRateUnit)
-                .HasMaxLength(50);
+            entity.Property(product => product.RateUnit)
+                .HasMaxLength(50)
+                .IsRequired();
 
             entity.Property(product => product.MaxWindSpeedMetersPerSecond)
                 .HasPrecision(6, 2);
 
             entity.Property(product => product.LabelNotes)
                 .HasMaxLength(2000);
-
-            entity.Property(product => product.Description)
-                .HasMaxLength(1000);
 
             entity.HasIndex(product => product.Name);
 
@@ -884,20 +883,38 @@ public class AppDbContext
         entity.Property(application => application.WeatherCondition)
             .HasMaxLength(50);
 
+        entity.Property(application => application.ActiveIngredient)
+            .HasMaxLength(300);
+
+        entity.Property(application => application.HectareDosage)
+            .HasPrecision(18, 3);
+
+        entity.Property(application => application.Volume)
+            .HasPrecision(18, 3);
+
+        entity.Property(application => application.SafetyInstruction)
+            .HasMaxLength(2000);
+
+        entity.Property(application => application.AuthorizerName)
+            .HasMaxLength(200);
+
+        entity.Property(application => application.PlotAreaHectares)
+            .HasPrecision(18, 3);
+
         entity.Property(application => application.Notes)
             .HasMaxLength(1000);
 
         entity.HasIndex(application => new
         {
             application.FarmId,
-            application.ApplicationDateUtc
+            application.TreatmentDateUtc
         });
 
         entity.HasIndex(application => new
         {
             application.FarmId,
             application.Status,
-            application.ApplicationDateUtc
+            application.TreatmentDateUtc
         });
 
         entity.HasIndex(application => new
@@ -919,6 +936,11 @@ public class AppDbContext
         entity.HasOne(application => application.FieldCrop)
             .WithMany()
             .HasForeignKey(application => application.FieldCropId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasOne(application => application.Plot)
+            .WithMany()
+            .HasForeignKey(application => application.PlotId)
             .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasOne(application => application.Worker)
