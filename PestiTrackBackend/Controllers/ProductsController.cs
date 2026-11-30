@@ -53,7 +53,6 @@ public sealed class ProductsController : ControllerBase
                 ReEntryIntervalHours = product.ReEntryIntervalHours,
                 Rate = product.Rate,
                 RateUnit = product.RateUnit,
-                MaxWindSpeedMetersPerSecond = product.MaxWindSpeedMetersPerSecond,
                 LabelNotes = product.LabelNotes,
                 IsActive = product.IsActive,
                 CreatedAtUtc = product.CreatedAtUtc
@@ -95,7 +94,6 @@ public sealed class ProductsController : ControllerBase
                 ReEntryIntervalHours = product.ReEntryIntervalHours,
                 Rate = product.Rate,
                 RateUnit = product.RateUnit,
-                MaxWindSpeedMetersPerSecond = product.MaxWindSpeedMetersPerSecond,
                 LabelNotes = product.LabelNotes,
                 IsActive = product.IsActive,
                 CreatedAtUtc = product.CreatedAtUtc
@@ -135,7 +133,6 @@ public sealed class ProductsController : ControllerBase
             ReEntryIntervalHours = request.ReEntryIntervalHours,
             Rate = request.Rate,
             RateUnit = Normalize(request.RateUnit),
-            MaxWindSpeedMetersPerSecond = request.MaxWindSpeedMetersPerSecond,
             LabelNotes = Normalize(request.LabelNotes),
             IsActive = true,
             CreatedAtUtc = DateTime.UtcNow
@@ -195,7 +192,6 @@ public sealed class ProductsController : ControllerBase
         product.ReEntryIntervalHours = request.ReEntryIntervalHours;
         product.Rate = request.Rate;
         product.RateUnit = Normalize(request.RateUnit);
-        product.MaxWindSpeedMetersPerSecond = request.MaxWindSpeedMetersPerSecond;
         product.LabelNotes = Normalize(request.LabelNotes);
 
         if (!ProductRateUnits.IsValid(request.RateUnit))
@@ -257,7 +253,6 @@ public sealed class ProductsController : ControllerBase
             ReEntryIntervalHours = product.ReEntryIntervalHours,
             Rate = product.Rate,
             RateUnit = product.RateUnit,
-            MaxWindSpeedMetersPerSecond = product.MaxWindSpeedMetersPerSecond,
             LabelNotes = product.LabelNotes,
             IsActive = product.IsActive,
             CreatedAtUtc = product.CreatedAtUtc

@@ -68,7 +68,6 @@ const emptyProduct: ProductFormValues = {
   reEntryIntervalHours: null,
   rate: null,
   rateUnit: 'L/ha',
-  maxWindSpeedMetersPerSecond: null,
   labelNotes: null,
 }
 
@@ -93,7 +92,6 @@ function ProductForm({ open, product, saving, error, onClose, onSave }: ProductF
             reEntryIntervalHours: product.reEntryIntervalHours,
             rate: product.rate,
             rateUnit: product.rateUnit,
-            maxWindSpeedMetersPerSecond: product.maxWindSpeedMetersPerSecond,
             labelNotes: product.labelNotes,
           }
         : emptyProduct,
@@ -105,7 +103,7 @@ function ProductForm({ open, product, saving, error, onClose, onSave }: ProductF
   }
 
   const setNumberValue = (
-    key: 'preHarvestIntervalDays' | 'reEntryIntervalHours' | 'rate' | 'maxWindSpeedMetersPerSecond',
+    key: 'preHarvestIntervalDays' | 'reEntryIntervalHours' | 'rate',
     value: string,
     integer = false,
   ) => {
@@ -265,14 +263,6 @@ function ProductForm({ open, product, saving, error, onClose, onSave }: ProductF
                   <MenuItem value="Kg/ha">Kg/ha</MenuItem>
                 </Select>
               </FormControl>
-              <TextField
-                label="Max wind speed (m/s)"
-                type="number"
-                value={values.maxWindSpeedMetersPerSecond ?? ''}
-                onChange={(event) => setNumberValue('maxWindSpeedMetersPerSecond', event.target.value)}
-                slotProps={{ htmlInput: { min: 0, max: 100, step: '0.1' } }}
-                helperText="Applications above this wind speed are blocked"
-              />
             </Box>
 
             <TextField
@@ -463,12 +453,8 @@ export function ProductsPage() {
                           variant="outlined"
                           label={`Rate ${product.rate} ${product.rateUnit}`}
                         />
-                        {product.maxWindSpeedMetersPerSecond != null && (
-                          <Chip size="small" variant="outlined" label={`Wind ≤ ${product.maxWindSpeedMetersPerSecond} m/s`} />
-                        )}
                         {product.reEntryIntervalHours == null &&
-                          product.preHarvestIntervalDays == null &&
-                          product.maxWindSpeedMetersPerSecond == null && '—'}
+                          product.preHarvestIntervalDays == null && '—'}
                       </Stack>
                     </TableCell>
                     <TableCell>

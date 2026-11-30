@@ -118,7 +118,6 @@ export interface Product {
   reEntryIntervalHours: number | null
   rate: number
   rateUnit: string
-  maxWindSpeedMetersPerSecond: number | null
   labelNotes: string | null
   isActive: boolean
   createdAtUtc: string

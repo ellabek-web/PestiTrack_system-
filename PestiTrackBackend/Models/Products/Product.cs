@@ -31,7 +31,6 @@ public sealed class Product
 
     public string RateUnit { get; set; } = string.Empty;
 
-    public decimal? MaxWindSpeedMetersPerSecond { get; set; }
 
     public string? LabelNotes { get; set; }
 

@@ -637,9 +637,6 @@ public class AppDbContext
                 .HasMaxLength(50)
                 .IsRequired();
 
-            entity.Property(product => product.MaxWindSpeedMetersPerSecond)
-                .HasPrecision(6, 2);
-
             entity.Property(product => product.LabelNotes)
                 .HasMaxLength(2000);
 

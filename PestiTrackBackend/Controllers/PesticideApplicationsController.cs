@@ -374,41 +374,6 @@ public sealed class PesticideApplicationsController : ControllerBase
                 });
             }
 
-            if (product.MaxWindSpeedMetersPerSecond.HasValue)
-            {
-                if (application.WeatherRecord?.WindSpeedMetersPerSecond is null)
-                {
-                    checks.Add(new SafetyCheckItem
-                    {
-                        Code = "weather.wind-speed",
-                        Severity = "Warning",
-                        Title = $"{product.Name} wind limit",
-                        Message = $"Product specifies a {product.MaxWindSpeedMetersPerSecond.Value} m/s wind limit, but no wind speed is recorded on this application."
-                    });
-                }
-                else if (application.WeatherRecord.WindSpeedMetersPerSecond.Value >
-                         product.MaxWindSpeedMetersPerSecond.Value)
-                {
-                    checks.Add(new SafetyCheckItem
-                    {
-                        Code = "weather.wind-speed",
-                        Severity = "Violation",
-                        Title = $"{product.Name} wind limit",
-                        Message = $"Recorded wind speed ({application.WeatherRecord.WindSpeedMetersPerSecond.Value} m/s) exceeds label maximum ({product.MaxWindSpeedMetersPerSecond.Value} m/s)."
-                    });
-                }
-                else
-                {
-                    checks.Add(new SafetyCheckItem
-                    {
-                        Code = "weather.wind-speed",
-                        Severity = "Pass",
-                        Title = $"{product.Name} wind limit",
-                        Message = $"Recorded wind speed ({application.WeatherRecord.WindSpeedMetersPerSecond.Value} m/s) is within label limit ({product.MaxWindSpeedMetersPerSecond.Value} m/s)."
-                    });
-                }
-            }
-
             var batchExpiry = line.InventoryTransaction?.ExpiryDate;
             if (!batchExpiry.HasValue)
             {
@@ -1366,12 +1331,6 @@ public sealed class PesticideApplicationsController : ControllerBase
                     return $"Application rate for '{catalogProduct.Name}' ({product.ApplicationRate} {product.RateUnit}) exceeds the registered rate ({catalogProduct.Rate} {catalogProduct.RateUnit}).";
                 }
 
-                if (weather?.WindSpeedMetersPerSecond is decimal windSpeed &&
-                    catalogProduct.MaxWindSpeedMetersPerSecond.HasValue &&
-                    windSpeed > catalogProduct.MaxWindSpeedMetersPerSecond.Value)
-                {
-                    return $"Recorded wind speed ({windSpeed} m/s) exceeds the label maximum for '{catalogProduct.Name}' ({catalogProduct.MaxWindSpeedMetersPerSecond.Value} m/s).";
-                }
             }
         }
 

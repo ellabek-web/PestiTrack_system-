@@ -47,7 +47,6 @@ public sealed class UpdateProductRequest
     public string RateUnit { get; set; } = string.Empty;
 
     [Range(0, 100)]
-    public decimal? MaxWindSpeedMetersPerSecond { get; set; }
 
     [StringLength(2000)]
     public string? LabelNotes { get; set; }
